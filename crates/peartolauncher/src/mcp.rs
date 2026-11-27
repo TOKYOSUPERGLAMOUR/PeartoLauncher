@@ -603,6 +603,10 @@ mod tests {
         fs::create_dir_all(root.join("Downloads")).unwrap();
         let node = stage.join("runtime/node.exe");
         fs::write(&node, b"test fixture").unwrap();
+        // REA migrates its legacy Node runtime into Data/Runtime/Node.
+        // ensure_from requires both node.exe and the bundled npm entry point.
+        fs::create_dir_all(stage.join("runtime/node_modules/npm/bin")).unwrap();
+        fs::write(stage.join("runtime/node_modules/npm/bin/npm-cli.js"), b"npm test fixture").unwrap();
         fs::write(stage.join("node_modules/rea/bin/cli.js"), b"test fixture").unwrap();
         let profile = Profile {
             program: node.strip_prefix(&root).unwrap().to_string_lossy().into_owned(),

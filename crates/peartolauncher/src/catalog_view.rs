@@ -504,7 +504,13 @@ mod tests {
         let visible: Vec<_> = all.iter().filter_map(|item| match *item { Item::Entry(i) => Some(entries[i].id.as_str()), _ => None }).collect();
         for id in HIDDEN { assert!(!visible.contains(id), "{id}"); }
         assert_eq!(all.iter().filter(|i| matches!(i, Item::Pack(_))).count(), 3);
-        assert_eq!(items(&entries, "App", "", &[]).len(), 15);
+        // App excludes Pinokio-hosted resources and the dedicated MCP filter.
+        let app_ids: Vec<_> = items(&entries, "App", "", &[]).iter().map(|item| match *item {
+            Item::Entry(i) => entries[i].id.as_str(),
+            Item::Pack(_) => panic!("Unexpected model pack in App filter"),
+        }).collect();
+        assert_eq!(app_ids, vec!["atomic-agent", "llama-cpp-cuda-dflash2", "clm",
+            "deepseek-harness", "kimodo", "minicpm-ocr", "pinokio"]);
         assert_eq!(items(&entries, "Pinokio", "", &[]).len(), 5);
         assert_eq!(related("qwen3-tts"), &["qwen3-tts-customvoice-0-6b"]);
         assert_eq!(related("transcribr"), &["transcribr-whisper-large-v3"]);
