@@ -24,7 +24,6 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(8);
 /// One upstream connection per registered server and launcher tab.
 pub(crate) struct Connection {
     pub(crate) spec: Value,
-    higgsfield_token: Option<String>,
     retired: AtomicBool,
     session: Mutex<Option<Session>>,
 }
@@ -33,16 +32,9 @@ impl Connection {
     pub(crate) fn new(spec: Value) -> Self {
         Self {
             spec,
-            higgsfield_token: None,
             retired: AtomicBool::new(false),
             session: Mutex::new(None),
         }
-    }
-
-    pub(crate) fn higgsfield(token: String) -> Self {
-        let mut connection = Self::new(json!({"url":crate::higgsfield::ENDPOINT}));
-        connection.higgsfield_token = Some(token);
-        connection
     }
 
     pub(crate) fn retire(&self) {
@@ -63,7 +55,7 @@ impl Connection {
             return Err("Configurazione MCP sostituita".into());
         }
         if session.is_none() {
-            *session = Some(Session::connect(&self.spec, self.higgsfield_token.as_deref())?);
+            *session = Some(Session::connect(&self.spec)?);
         }
         if self.retired.load(Ordering::Acquire) {
             *session = None;
@@ -134,9 +126,9 @@ struct Session {
 }
 
 impl Session {
-    fn connect(spec: &Value, higgsfield_token: Option<&str>) -> Result<Self, String> {
+    fn connect(spec: &Value) -> Result<Self, String> {
         let mut transport = match spec["url"].as_str() {
-            Some(url) => Transport::Http(Http::new(url, spec["localBearer"].as_str(), higgsfield_token)?),
+            Some(url) => Transport::Http(Http::new(url, spec["localBearer"].as_str())?),
             None => Transport::Stdio(StdioSession::new(spec)?),
         };
         let initialize = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
@@ -180,15 +172,13 @@ struct Http {
 }
 
 impl Http {
-    fn new(url: &str, local_bearer: Option<&str>, higgsfield_token: Option<&str>) -> Result<Self, String> {
+    fn new(url: &str, local_bearer: Option<&str>) -> Result<Self, String> {
         let mut headers = reqwest::header::HeaderMap::new();
-        if let Some(bearer) = higgsfield_token.or(local_bearer) {
+        if let Some(bearer) = local_bearer {
             let parsed = reqwest::Url::parse(url).map_err(|_| "URL MCP non valido")?;
-            let permitted = if higgsfield_token.is_some() {
-                url == crate::higgsfield::ENDPOINT && local_bearer.is_none()
-            } else {
-                parsed.host_str() == Some("127.0.0.1") && parsed.username().is_empty() && parsed.password().is_none()
-            };
+            let permitted = parsed.host_str() == Some("127.0.0.1")
+                && parsed.username().is_empty()
+                && parsed.password().is_none();
             if !permitted {
                 return Err("Endpoint MCP non valido per queste credenziali".into());
             }
