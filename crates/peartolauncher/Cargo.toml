@@ -26,7 +26,7 @@ tiny_http = "=0.12.0"
 getrandom = "0.4"
 
 
-base64 = "0.22"
+base64 = "0.23"
 jsonwebtoken = { version = "9.3", default-features = false }
 tar = "0.4.46"
 brotli = "9.1.3"
