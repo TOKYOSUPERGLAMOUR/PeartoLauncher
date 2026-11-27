@@ -1,0 +1,95 @@
+name: Draft Windows stable release
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: vars.RELEASE_APPROVED == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Release gates
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if (!(Test-Path -LiteralPath LICENSE -PathType Leaf)) { throw 'Approved project LICENSE required.' }
+          if ($env:RELEASE_TAG -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Invalid stable tag.' }
+          $base = $Matches[1]
+          $manifest = Get-Content crates/peartolauncher/Cargo.toml -Raw
+          if ($manifest -notmatch '(?m)^version\s*=\s*"([^"]+)"') { throw 'Missing crate version.' }
+          if ($Matches[1] -ne $base) { throw 'Tag and crate version do not match.' }
+      - name: Verify release evidence
+        shell: pwsh
+        run: python scripts/release_check.py --strict
+      - name: Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Mock integration tests
+        shell: pwsh
+        run: |
+          node tests/test_bolt_sync.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/test_n8n_sync.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test and build
+        shell: pwsh
+        run: .\scripts\build_windows.ps1
+      - name: Verify portable ZIP and prepare assets
+        shell: pwsh
+        run: |
+          $zip = 'dist/PeartoLauncher-Windows-x64.zip'
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try {
+            if ($archive.Entries.Count -ne 1 -or $archive.Entries[0].FullName -cne 'PeartoLauncher.exe') { throw 'Unexpected ZIP contents.' }
+          } finally { $archive.Dispose() }
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  PeartoLauncher-Windows-x64.zip" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Copy-Item LICENSE dist/LICENSE
+          Copy-Item THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
+          Copy-Item crates/peartolauncher/src/terminal_web/LICENSE-xterm.txt dist/LICENSE-xterm.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            dist/PeartoLauncher-Windows-x64.zip
+            dist/SHA256SUMS.txt
+            dist/LICENSE
+            dist/THIRD_PARTY_NOTICES.md
+            dist/LICENSE-xterm.txt
+          if-no-files-found: error
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Verify checksum and create draft
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" PeartoLauncher-Windows-x64.zip SHA256SUMS.txt LICENSE THIRD_PARTY_NOTICES.md LICENSE-xterm.txt --verify-tag --draft --title "PeartoLauncher $RELEASE_TAG" --generate-notes

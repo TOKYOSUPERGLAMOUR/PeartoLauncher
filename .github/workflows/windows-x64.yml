@@ -1,0 +1,45 @@
+name: Windows x64 CI
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check repository metadata
+        shell: pwsh
+        run: python scripts/release_check.py
+      - name: Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Mock integration tests
+        shell: pwsh
+        run: |
+          node tests/test_bolt_sync.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/test_n8n_sync.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test and build
+        shell: pwsh
+        run: .\scripts\build_windows.ps1
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeartoLauncher-Windows-x64
+          path: dist/PeartoLauncher-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14

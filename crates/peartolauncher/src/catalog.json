@@ -1,0 +1,1031 @@
+[
+  {
+    "id": "comfyui-easy-install",
+    "name": "ComfyUI Easy Install",
+    "group": "App",
+    "desc": "Create media with workflows and MCP.",
+    "source": "https://github.com/Tavris1/ComfyUI-Easy-Install",
+    "files": [
+      {
+        "name": "ComfyUI-Easy-Install.zip",
+        "url": "https://github.com/Tavris1/ComfyUI-Easy-Install/releases/download/3.30.2/ComfyUI-Easy-Install.zip",
+        "sha256": "1bd26ee35cddf85f850067f25b0947b072f9a7239d2c650942b30c7ffba7b9be"
+      }
+    ]
+  },
+  {
+    "id": "comfyui-portable",
+    "name": "ComfyUI Portable NVIDIA",
+    "group": "App",
+    "desc": "Official ComfyUI with Python and PyTorch included.",
+    "source": "https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.42.1",
+    "files": [
+      {
+        "name": "ComfyUI_windows_portable_nvidia.7z",
+        "url": "https://github.com/Comfy-Org/ComfyUI/releases/download/v0.42.1/ComfyUI_windows_portable_nvidia.7z",
+        "sha256": "496afd18790ec685d99ebba2edf200d7371a29fbdd3a992bb0f4f52f244a6874"
+      }
+    ]
+  },
+  {
+    "id": "atomic-agent",
+    "name": "Atomic Agent",
+    "group": "App",
+    "desc": "Local and cloud AI agent with a GUI.",
+    "source": "https://github.com/AtomicBot-ai/atomic-agent",
+    "files": [
+      {
+        "name": "atomic-agent-win32-x64.zip",
+        "url": "https://github.com/AtomicBot-ai/atomic-agent/releases/download/v0.8.0/atomic-agent-win32-x64.zip",
+        "sha256": "6c8fa560ea9cf49a9bf676f94b94c0d9cec9ce695efb8bba5e1450f12190ccfb",
+        "bytes": 46569051
+      }
+    ]
+  },
+  {
+    "id": "llama-cpp-cuda-dflash2",
+    "name": "llama.cpp CUDA · DFlash2",
+    "group": "App",
+    "desc": "Run GGUF models on NVIDIA GPUs.",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/tag/b12675",
+    "files": [
+      {
+        "name": "llama-b12675-bin-win-cuda-12.4-x64.zip",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12675/llama-b12675-bin-win-cuda-12.4-x64.zip",
+        "sha256": "8eea9d965dc82d8f5ef151b4140e5c85d203ed378804b1d8eb37bca4449ad515"
+      },
+      {
+        "name": "llama-b12675-bin-win-cuda-13.5-x64.zip",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12675/llama-b12675-bin-win-cuda-13.5-x64.zip",
+        "sha256": "eb9ffd7b7d4bd702eb813b8b4e118c15f343eaf200180ed7aa75276852ced469"
+      }
+    ]
+  },
+  {
+    "id": "n8n",
+    "name": "n8n",
+    "group": "App",
+    "desc": "Visual automation with MCP.",
+    "source": "https://n8n.io/",
+    "files": [
+      {
+        "name": "n8n-2.48.7.tgz",
+        "url": "https://registry.npmjs.org/n8n/-/n8n-2.48.7.tgz",
+        "sha256": "b26d1f87ede5dcd5b29cf5583c680a06017eb4ae4c3c9fdadee45d4bfdbb2552",
+        "bytes": 6381852
+      }
+    ]
+  },
+  {
+    "id": "llm-wiki",
+    "name": "LLM Wiki",
+    "group": "App",
+    "desc": "Organize knowledge with MCP.",
+    "source": "https://github.com/nashsu/llm_wiki",
+    "files": [
+      {
+        "name": "LLM-Wiki-0.6.13-windows-x64-portable.zip",
+        "url": "https://github.com/nashsu/llm_wiki/releases/download/v0.6.13/LLM-Wiki-0.6.13-windows-x64-portable.zip",
+        "sha256": "84700195ce6bb0a683a96a55e670349b47cf235cf8e55c571a1eaf8443a00dc2",
+        "bytes": 45054378
+      }
+    ]
+  },
+  {
+    "id": "transcribr",
+    "name": "Transcribr",
+    "group": "App",
+    "desc": "Transcribe audio with a local model.",
+    "source": "https://github.com/PierrunoYT/Transcribr-Pinokio",
+    "files": [
+      {
+        "name": "e8e45137219b715e87581b25c46258569af69873",
+        "url": "https://codeload.github.com/PierrunoYT/Transcribr-Pinokio/zip/e8e45137219b715e87581b25c46258569af69873",
+        "sha256": "ef52f37b5abe87d1cf3761150bb598debffee2c4b6449db0f009851495a39669",
+        "bytes": 2093524
+      }
+    ]
+  },
+  {
+    "id": "ai-toolkit-di-ostris",
+    "name": "AI Toolkit di Ostris",
+    "group": "App",
+    "desc": "Train LoRAs for generative models.",
+    "source": "https://github.com/ostris/ai-toolkit",
+    "files": [
+      {
+        "name": "ddfefd70eb6f9d0b97c95e30b5c72aaac8660b0e",
+        "url": "https://codeload.github.com/pinokiofactory/ai-toolkit/zip/ddfefd70eb6f9d0b97c95e30b5c72aaac8660b0e",
+        "sha256": "59917ba352ce4c6f45ae627db6ed8e43552dbb4184c9fd55e72209f7f98cc41d",
+        "bytes": 136347
+      }
+    ]
+  },
+  {
+    "id": "bolt-diy",
+    "name": "bolt.diy",
+    "group": "App",
+    "desc": "AI development with web preview.",
+    "source": "https://github.com/stackblitz-labs/bolt.diy",
+    "files": [
+      {
+        "name": "bolt.diy-v1.0.3.zip",
+        "url": "https://codeload.github.com/stackblitz-labs/bolt.diy/zip/refs/tags/v1.0.3"
+      },
+      {
+        "name": "8463fd9a98fe98e351b5885609ecffaaefe1d26e",
+        "url": "https://codeload.github.com/pinokiofactory/bolt/zip/8463fd9a98fe98e351b5885609ecffaaefe1d26e",
+        "sha256": "84756cc0f469774a5051d77fbc9b1f770dd8571c2b83fa1006cabdb381f00875",
+        "bytes": 4140491
+      }
+    ]
+  },
+  {
+    "id": "clm",
+    "name": "CLM",
+    "group": "App",
+    "desc": "Compare and classify text.",
+    "source": "https://github.com/Contrastive-LM/CLM",
+    "files": [
+      {
+        "name": "d5f9ef0fd9bde185df0ceaad4f4ecc6cfe8c34f6",
+        "url": "https://codeload.github.com/Contrastive-LM/CLM/zip/d5f9ef0fd9bde185df0ceaad4f4ecc6cfe8c34f6"
+      }
+    ]
+  },
+  {
+    "id": "deepseek-harness",
+    "name": "DeepSeek Harness",
+    "group": "App",
+    "desc": "AI assistant for coding and automation.",
+    "source": "https://github.com/deepseek-ai/deepseek-harness",
+    "files": [
+      {
+        "name": "dsh-0.2.2-rc.1.tgz",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.2.2-rc.1.tgz",
+        "sha256": "ad21968aed0337a326b853507a23b30eacbbec4d67ab07f3b6fde69b75b19cd6",
+        "bytes": 25197
+      }
+    ]
+  },
+  {
+    "id": "flashvsr-v0-6",
+    "name": "FlashVSR",
+    "group": "App",
+    "desc": "Upscale video.",
+    "source": "https://github.com/ai-anchorite/FlashVSR_plus",
+    "files": [
+      {
+        "name": "f152ff6117af593ca0df77a9cb66a09cabe22dfa",
+        "url": "https://codeload.github.com/ai-anchorite/FlashVSR_plus_pinokio/zip/f152ff6117af593ca0df77a9cb66a09cabe22dfa",
+        "sha256": "cf30ea8bbb4b8f151a3fc0515527c545d2287f6550f5e4f2c66dcb963160b9b0",
+        "bytes": 124453
+      }
+    ]
+  },
+  {
+    "id": "kimodo",
+    "name": "Kimodo",
+    "group": "App",
+    "desc": "Generate 3D motion and animation.",
+    "source": "https://github.com/nv-tlabs/kimodo",
+    "files": [
+      {
+        "name": "e1c219c99b4b94ba48be1fb6a1cbc64ecee4c954",
+        "url": "https://codeload.github.com/nv-tlabs/kimodo/zip/e1c219c99b4b94ba48be1fb6a1cbc64ecee4c954",
+        "sha256": "df1bd9ca4c5c758ce13f6f0594c90b38bc277973a16a05ae51e9d2f60e2d2091",
+        "bytes": 47678754
+      }
+    ]
+  },
+  {
+    "id": "minicpm-ocr",
+    "name": "MiniCPM-OCR",
+    "group": "App",
+    "desc": "Extract text and document structure.",
+    "source": "https://github.com/OpenBMB/MiniCPM-OCR/blob/main/docs/minicpm_ocr_1dot0_en.md",
+    "files": [
+      {
+        "name": "74c8876056c536ee55b204cc842112c515764512",
+        "url": "https://codeload.github.com/OpenBMB/MiniCPM-OCR/zip/74c8876056c536ee55b204cc842112c515764512",
+        "sha256": "c984f22b80118a4125ec40d7bcd5d24ba86805a5d6242cb10197702f8ebb92f4",
+        "bytes": 67195974
+      }
+    ]
+  },
+  {
+    "id": "minimax-h3-synctile",
+    "name": "MiniMax H3 + SyncTile",
+    "group": "App",
+    "desc": "Generate video with tiled processing.",
+    "source": "https://github.com/NyckM/Bruxosdovfx-SyncTile-MiniMax-H3-v5.4",
+    "files": [
+      {
+        "name": "bruxosdovfx_EasyInstall_MiniMaxH3.bat",
+        "url": "https://raw.githubusercontent.com/NyckM/Bruxosdovfx-SyncTile-MiniMax-H3-v5.4/0b3db740186b4f06765cd30bdbe6a2f0eff0ed5e/bruxosdovfx_EasyInstall_MiniMaxH3.bat",
+        "sha256": "7d25a0bfb85d134f6f2b91d41c0a78dec0ab64377b5f5fbd17e195838ed8976b",
+        "bytes": 10913
+      }
+    ]
+  },
+  {
+    "id": "pinokio",
+    "name": "Pinokio",
+    "group": "App",
+    "desc": "Manage local AI projects and environments.",
+    "source": "https://desktop.pinokio.co/download.html",
+    "files": []
+  },
+  {
+    "id": "qwen3-tts",
+    "name": "Qwen3-TTS",
+    "group": "App",
+    "desc": "Speech synthesis with custom voices.",
+    "source": "https://pypi.org/project/qwen-tts/0.1.1/",
+    "files": [
+      {
+        "name": "qwen_tts-0.1.1-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/31/01/95f3ae26f5b7eb2105f69ad2c15af5a28b9ebdd1258a0b27541f5ebd6225/qwen_tts-0.1.1-py3-none-any.whl",
+        "sha256": "11a290d8dabc7ef91a90c54478c8ab19b3edb1d85c0882313721892bdc4af15d",
+        "bytes": 113529
+      }
+    ]
+  },
+  {
+    "id": "remotion",
+    "name": "Remotion",
+    "group": "App",
+    "desc": "Create video from code via MCP.",
+    "source": "https://www.remotion.dev/",
+    "files": [
+      {
+        "name": "cli-4.0.545.tgz",
+        "url": "https://registry.npmjs.org/@remotion/cli/-/cli-4.0.545.tgz",
+        "sha256": "aaa38bfcf00145b2386680ebb028eef322d5c661e1a907b539cf1843d5e48819",
+        "bytes": 110383
+      }
+    ]
+  },
+  {
+    "id": "rea",
+    "name": "REA",
+    "group": "App",
+    "desc": "Analyze code via MCP.",
+    "source": "https://rea.tools/",
+    "files": [
+      {
+        "name": "rea-agents-6.10.1.tgz",
+        "url": "https://registry.npmjs.org/rea-agents/-/rea-agents-6.10.1.tgz",
+        "sha256": "e8cf08c9fa954e998fc8868c23fa8e5f518cdb9553488ec227b31a3bb6903150",
+        "bytes": 42255486
+      }
+    ]
+  },
+  {
+    "id": "annotators",
+    "name": "Annotators",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/lllyasviel/Annotators",
+    "files": []
+  },
+  {
+    "id": "dspark-minicpm-ocr-1-0-q8-0-gguf",
+    "name": "dspark-MiniCPM-OCR-1_0-Q8_0.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q8_0.gguf",
+    "files": [
+      {
+        "name": "dspark-MiniCPM-OCR-1_0-Q8_0.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/resolve/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q8_0.gguf",
+        "sha256": "fd8f64bb62cf5a5c6b4c0999bfa58f64453690c9f75f1124ab613dfb44a822da",
+        "bytes": 327293024
+      }
+    ]
+  },
+  {
+    "id": "inkling-2-mini-iq4-nl-gguf",
+    "name": "Inkling-2-Mini-IQ4_NL.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/blob/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/Inkling-2-Mini-IQ4_NL.gguf",
+    "files": [
+      {
+        "name": "Inkling-2-Mini-IQ4_NL.gguf",
+        "url": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/Inkling-2-Mini-IQ4_NL.gguf",
+        "sha256": "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4",
+        "bytes": 17627940768
+      }
+    ]
+  },
+  {
+    "id": "laya",
+    "name": "Laya",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/convaiinnovations/laya",
+    "files": []
+  },
+  {
+    "id": "lfm2-5-24b-a2b-q4-k-m-gguf",
+    "name": "LFM2.5-24B-A2B-Q4_K_M.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF/blob/d790f111166905bfb36a81e12a403701ac23a1ca/LFM2.5-24B-A2B-Q4_K_M.gguf",
+    "files": [
+      {
+        "name": "LFM2.5-24B-A2B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF/resolve/d790f111166905bfb36a81e12a403701ac23a1ca/LFM2.5-24B-A2B-Q4_K_M.gguf",
+        "sha256": "d3334405b96228eb9908cdebb5c6194908f2da64282bda852afc3a3910c64e7d",
+        "bytes": 14526258464
+      }
+    ]
+  },
+  {
+    "id": "minicpm-ocr-1-0-q4-k-m-gguf",
+    "name": "MiniCPM-OCR-1_0-Q4_K_M.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q4_K_M.gguf",
+    "files": [
+      {
+        "name": "MiniCPM-OCR-1_0-Q4_K_M.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q4_K_M.gguf",
+        "sha256": "c80a703400633f298cc2fddf6d493a541be36918c0801c0b1bf3f14c5703ce49",
+        "bytes": 529106816
+      }
+    ]
+  },
+  {
+    "id": "dspark-minicpm-ocr-1-0-q4-k-m-gguf",
+    "name": "dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf",
+    "files": [
+      {
+        "name": "dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/resolve/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf",
+        "sha256": "34b8eeb83cff5fe920d89f21b34a207f02334e46ac73a41f07fa0f865b904239",
+        "bytes": 211322464
+      }
+    ]
+  },
+  {
+    "id": "minicpm-ocr-1-0-q5-k-m-gguf",
+    "name": "MiniCPM-OCR-1_0-Q5_K_M.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q5_K_M.gguf",
+    "files": [
+      {
+        "name": "MiniCPM-OCR-1_0-Q5_K_M.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q5_K_M.gguf",
+        "sha256": "34aa54a4cd9871f1a4bbd2686a6c6b27a3a01cb5b7f1812463cc7b885343f16f",
+        "bytes": 577808256
+      }
+    ]
+  },
+  {
+    "id": "dspark-minicpm-ocr-1-0-q5-k-m-gguf",
+    "name": "dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf",
+    "files": [
+      {
+        "name": "dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/resolve/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf",
+        "sha256": "6b0ff27d34655a3dfc29c4d8725a6a169c863682040ad7d3f2ff1500a13a0699",
+        "bytes": 232696544
+      }
+    ]
+  },
+  {
+    "id": "minicpm-ocr-1-0-q6-k-gguf",
+    "name": "MiniCPM-OCR-1_0-Q6_K.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q6_K.gguf",
+    "files": [
+      {
+        "name": "MiniCPM-OCR-1_0-Q6_K.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q6_K.gguf",
+        "sha256": "97cd603be2ab488b82c06584e8e531e67dd0e5515167cff305735c48d0f1aabc",
+        "bytes": 629553536
+      }
+    ]
+  },
+  {
+    "id": "dspark-minicpm-ocr-1-0-q6-k-gguf",
+    "name": "dspark-MiniCPM-OCR-1_0-Q6_K.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q6_K.gguf",
+    "files": [
+      {
+        "name": "dspark-MiniCPM-OCR-1_0-Q6_K.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/resolve/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q6_K.gguf",
+        "sha256": "d42f8f5cab648a22cc5db84256c7d86c6d8d9b055bc8c8338ba3b1107c8770ff",
+        "bytes": 255406528
+      }
+    ]
+  },
+  {
+    "id": "minicpm-ocr-1-0-f16-gguf",
+    "name": "MiniCPM-OCR-1_0-F16.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-F16.gguf",
+    "files": [
+      {
+        "name": "MiniCPM-OCR-1_0-F16.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-F16.gguf",
+        "sha256": "49d08e4dfb3310df2873828257f23fec53d3defad1782ae1fc78cae76dda1859",
+        "bytes": 1516288352
+      }
+    ]
+  },
+  {
+    "id": "dspark-minicpm-ocr-1-0-f16-gguf",
+    "name": "dspark-MiniCPM-OCR-1_0-F16.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-F16.gguf",
+    "files": [
+      {
+        "name": "dspark-MiniCPM-OCR-1_0-F16.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/resolve/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-F16.gguf",
+        "sha256": "293c40eee003e6d1a7bf502876b524d358c7d4dbb4b6266b1d892b9725f81f3d",
+        "bytes": 605563424
+      }
+    ]
+  },
+  {
+    "id": "minicpm-ocr-1-0-q8-0-gguf",
+    "name": "MiniCPM-OCR-1_0-Q8_0.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q8_0.gguf",
+    "files": [
+      {
+        "name": "MiniCPM-OCR-1_0-Q8_0.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q8_0.gguf",
+        "sha256": "791486a476bdacb48acb3f31aa3a18dbb5be87e723a4074bcd13a37d61c852e2",
+        "bytes": 811598432
+      }
+    ]
+  },
+  {
+    "id": "mmproj-inkling-2-mini-q8-0-gguf",
+    "name": "mmproj-Inkling-2-Mini-Q8_0.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/blob/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/mmproj-Inkling-2-Mini-Q8_0.gguf",
+    "files": [
+      {
+        "name": "mmproj-Inkling-2-Mini-Q8_0.gguf",
+        "url": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/mmproj-Inkling-2-Mini-Q8_0.gguf",
+        "sha256": "233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb",
+        "bytes": 345910944
+      }
+    ]
+  },
+  {
+    "id": "mmproj-model-f16-4x-gguf",
+    "name": "mmproj-model-f16-4x.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/mmproj-model-f16-4x.gguf",
+    "files": [
+      {
+        "name": "mmproj-model-f16-4x.gguf",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/0133ad8db635210441a55dcf421e25bfb9915142/mmproj-model-f16-4x.gguf",
+        "sha256": "ceed82261b3b1380c3165f8b37c10117a50093be1362cbfeeb692fa036444682",
+        "bytes": 901017536
+      }
+    ]
+  },
+  {
+    "id": "mmproj-qwen3-8-27b-q8-0-gguf",
+    "name": "mmproj-Qwen3.8-27B-Q8_0.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/a316ea527fde32c12487be7574e2db5ac2ad2a7e/mmproj-Qwen3.8-27B-Q8_0.gguf",
+    "files": [
+      {
+        "name": "mmproj-Qwen3.8-27B-Q8_0.gguf",
+        "url": "https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/resolve/a316ea527fde32c12487be7574e2db5ac2ad2a7e/mmproj-Qwen3.8-27B-Q8_0.gguf",
+        "sha256": "2e968a6af97ce35d8971890b257b9b7edabf20ad91450501fa53162a19ee33eb",
+        "bytes": 629247008
+      }
+    ]
+  },
+  {
+    "id": "pp-doclayoutv3",
+    "name": "PP-DocLayoutV3",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV3",
+    "files": []
+  },
+  {
+    "id": "qwen3-8-27b-dflash2-q4-k-m-gguf",
+    "name": "Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2-GGUF/blob/57ab3265056d4024870b0621cfc2c127537020ed/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+    "files": [
+      {
+        "name": "Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+        "url": "https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2-GGUF/resolve/57ab3265056d4024870b0621cfc2c127537020ed/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+        "sha256": "18a380efc9b7ed8d88677fc895f5c11ae170653434ee378f7348f715c14d0594",
+        "bytes": 1143006752
+      }
+    ]
+  },
+  {
+    "id": "qwen3-8-27b-gsq-rco-iq3-s-gguf",
+    "name": "Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf",
+    "files": [
+      {
+        "name": "Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf",
+        "url": "https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/resolve/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf",
+        "sha256": "64b53b64c7aa39f20a7e54bd80582fe595b1d745624ee8a72e92508c0326d810",
+        "bytes": 11771546784
+      }
+    ]
+  },
+  {
+    "id": "qwen3-8-27b-uncensored-nomtp-q4-k-m-gguf",
+    "name": "Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/BnhHo/Qwen3.8-27B-Uncensored-GGUF/blob/5df13473d4199ec6f9109a2346c7fd1147a63c63/Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf",
+    "files": [
+      {
+        "name": "Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf",
+        "url": "https://huggingface.co/BnhHo/Qwen3.8-27B-Uncensored-GGUF/resolve/5df13473d4199ec6f9109a2346c7fd1147a63c63/Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf",
+        "sha256": "dfd8fee6cd48899bb8dae0c2f59c36cac5e5ee718287d6fa1b5bcfc169c419eb",
+        "bytes": 16547400160
+      }
+    ]
+  },
+  {
+    "id": "trellis-2-4b",
+    "name": "TRELLIS.2-4B",
+    "group": "Modelli",
+    "desc": "Local inference resource.",
+    "source": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+    "files": []
+  },
+  {
+    "id": "7-zip",
+    "name": "7-Zip",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://www.7-zip.org/download.html",
+    "files": [
+      {
+        "name": "7z2606-x64.exe",
+        "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe",
+        "sha256": "9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec"
+      }
+    ]
+  },
+  {
+    "id": "git-per-windows",
+    "name": "Git per Windows",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://git-scm.com/install/windows",
+    "files": [
+      {
+        "name": "MinGit-2.56.1-64-bit.zip",
+        "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip",
+        "sha256": "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd"
+      }
+    ]
+  },
+  {
+    "id": "microsoft-visual-c-redistributable",
+    "name": "Microsoft Visual C++ Redistributable",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist",
+    "files": []
+  },
+  {
+    "id": "miniforge",
+    "name": "Miniforge",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://github.com/conda-forge/miniforge",
+    "files": []
+  },
+  {
+    "id": "node-js",
+    "name": "Node.js",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://nodejs.org/en/download",
+    "files": [
+      {
+        "name": "node-v24.22.3-win-x64.zip",
+        "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip",
+        "sha256": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
+      }
+    ]
+  },
+  {
+    "id": "nvidia-cuda-toolkit",
+    "name": "NVIDIA CUDA Toolkit",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://developer.nvidia.com/cuda-downloads",
+    "files": []
+  },
+  {
+    "id": "python",
+    "name": "Python",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://www.python.org/downloads/windows/",
+    "files": [
+      {
+        "name": "python-3.12.10-embed-amd64.zip",
+        "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
+        "sha256": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
+      }
+    ]
+  },
+  {
+    "id": "driver-amd",
+    "name": "Driver AMD",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://www.amd.com/en/support/download/drivers.html",
+    "files": []
+  },
+  {
+    "id": "driver-intel",
+    "name": "Driver Intel",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://www.intel.com/content/www/us/en/download-center/home.html",
+    "files": []
+  },
+  {
+    "id": "driver-nvidia",
+    "name": "Driver NVIDIA",
+    "group": "Prerequisiti",
+    "desc": "Support component and official instructions.",
+    "source": "https://www.nvidia.com/en-us/drivers/",
+    "files": []
+  },
+  {
+    "id": "taste-skill",
+    "name": "Taste Skill",
+    "group": "Skill",
+    "desc": "For interface design",
+    "source": "https://www.tasteskill.dev/",
+    "files": []
+  },
+  {
+    "id": "artcraft-suite",
+    "name": "ArtCraft Suite",
+    "group": "App",
+    "desc": "Create visual content via MCP.",
+    "source": "https://www.getartcraft.com/apps",
+    "files": []
+  },
+  {
+    "id": "blender-mcp",
+    "name": "Blender",
+    "group": "App",
+    "desc": "Model and animate in 3D via MCP.",
+    "source": "https://www.blender.org/lab/mcp-server/",
+    "files": []
+  },
+  {
+    "id": "unreal-mcp",
+    "name": "Unreal Engine 5.9",
+    "group": "App",
+    "desc": "Manage 3D projects via MCP.",
+    "source": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor",
+    "files": []
+  },
+  {
+    "id": "browser-use",
+    "name": "Browser Use",
+    "group": "Skill",
+    "desc": "For browser automation via MCP.",
+    "source": "https://github.com/browser-use/browser-use/tree/main/skills/browser-use",
+    "files": []
+  },
+  {
+    "id": "superpowers",
+    "name": "Superpowers",
+    "group": "Skill",
+    "desc": "For coding and verification",
+    "source": "https://github.com/obra/superpowers",
+    "files": []
+  },
+  {
+    "id": "security-audit-revisione-statica",
+    "name": "Security Audit · Cloudflare",
+    "group": "Skill",
+    "desc": "For vulnerability detection",
+    "source": "https://github.com/cloudflare/security-audit-skill",
+    "files": []
+  },
+  {
+    "id": "pixal3d-trellis-2",
+    "name": "Pixal3D + TRELLIS.2",
+    "group": "ComfyUI",
+    "desc": "For creating 3D models",
+    "source": "https://huggingface.co/Comfy-Org/Pixal3D",
+    "files": [
+      {
+        "name": "diffusion_models/pixal3d_int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/f37641be376725d324c56626007cc477f1249a69/diffusion_models/pixal3d_int8_convrot.safetensors",
+        "sha256": "4621eac3b715484f79303c7152af641fe0b2b14f4d0e3d394fd6922d00f955ec",
+        "bytes": 5584555824
+      },
+      {
+        "name": "diffusion_models/trellis_2_int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/diffusion_models/trellis_2_int8_convrot.safetensors",
+        "sha256": "d01952ad137213f6a868f86b6b877026276f84af5eec23069217475a0bad3a31",
+        "bytes": 5253048192
+      },
+      {
+        "name": "clip_vision/dino_v3_L_naf_fp32.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/f37641be376725d324c56626007cc477f1249a69/clip_vision/dino_v3_L_naf_fp32.safetensors",
+        "sha256": "4ad2ec4e0879a5b5b04cd97325cc37da954a7b6edca5170b86510f17f2b2290f",
+        "bytes": 1215214176
+      },
+      {
+        "name": "vae/trellis_2_shape_vae_bf16.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/f37641be376725d324c56626007cc477f1249a69/vae/trellis_2_shape_vae_bf16.safetensors",
+        "sha256": "de0cb4949a76c59ee5c091a995a69bcc8c51d5aeda939f0c641a50d2a72341f4",
+        "bytes": 1095844024
+      },
+      {
+        "name": "vae/trellis_2_texture_vae_bf16.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/f37641be376725d324c56626007cc477f1249a69/vae/trellis_2_texture_vae_bf16.safetensors",
+        "sha256": "714e5ebf094a610e12a8e3b5175c18a62f37f6ea4218acb6073644456b73ab0e",
+        "bytes": 948461364
+      },
+      {
+        "name": "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/MoGe/resolve/1484985258ba7ef45c314144fcf0e90924ffbf44/geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+        "sha256": "cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
+        "bytes": 661859924
+      },
+      {
+        "name": "background_removal/birefnet.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/884af709e9b795d89dafbf97f29c8d6a2386f5c6/background_removal/birefnet.safetensors",
+        "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+        "bytes": 444473596
+      }
+    ]
+  },
+  {
+    "id": "minimax-h3-easy",
+    "name": "MiniMax H3 Easy",
+    "group": "ComfyUI",
+    "desc": "For creating audio and video",
+    "source": "https://huggingface.co/Comfy-Org/MiniMax-H3",
+    "files": [
+      {
+        "name": "diffusion_models/minimax_h3_fl2va_int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/diffusion_models/minimax_h3_fl2va_int8_convrot.safetensors",
+        "sha256": "7ad4c73e6e378b822ffd1629f27f632d3787d95f5e468e3af958f98c58df96a5",
+        "bytes": 34038892334
+      },
+      {
+        "name": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+        "bytes": 15687142551
+      },
+      {
+        "name": "vae/minimax_h3_video_vae_fp16.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/vae/minimax_h3_video_vae_fp16.safetensors",
+        "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+        "bytes": 5207808496
+      },
+      {
+        "name": "vae/minimax_h3_audio_vae_fp32.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/vae/minimax_h3_audio_vae_fp32.safetensors",
+        "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+        "bytes": 605254808
+      },
+      {
+        "name": "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+        "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
+        "bytes": 1956193000
+      }
+    ]
+  },
+  {
+    "id": "qwen3-8-27b-davidau-turbo-mtp-q4-k-m-gguf",
+    "name": "Qwen3.8 Turbo · MTP Q4_K_M",
+    "group": "Modelli",
+    "desc": "DavidAU 27B LLM for coding and chat.",
+    "source": "https://huggingface.co/DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF/blob/be2811d4124ffd89179f7c960a72e428f75d3536/Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q4_K_M.gguf",
+    "files": [
+      {
+        "name": "Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q4_K_M.gguf",
+        "url": "https://huggingface.co/DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF/resolve/be2811d4124ffd89179f7c960a72e428f75d3536/Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q4_K_M.gguf",
+        "sha256": "bc7a6cf2bcc78d1190aaf04d1ab1c5cb845b6ff23aa0e7d24fe0d2ea6d3a7c7c",
+        "bytes": 18498573856
+      }
+    ]
+  },
+  {
+    "id": "mmproj-qwen3-8-27b-davidau-turbo-f16-gguf",
+    "name": "Qwen3.8 Turbo · Vision F16",
+    "group": "Modelli",
+    "desc": "Optional DavidAU vision projector.",
+    "source": "https://huggingface.co/DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF/blob/ab353d7f77af57062aa62e87eda203610ed24cac/mmproj-F16.gguf",
+    "files": [
+      {
+        "name": "mmproj-Qwen3.8-27B-DavidAU-Turbo-F16.gguf",
+        "url": "https://huggingface.co/DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF/resolve/ab353d7f77af57062aa62e87eda203610ed24cac/mmproj-F16.gguf",
+        "sha256": "82e620db8cb83267e9775e5aad3e8d8aa5af7ace825e94c52d3d730eb35af88a",
+        "bytes": 927606976
+      }
+    ]
+  },
+  {
+    "id": "qwen-image-2-1-pack",
+    "name": "Qwen Image 2.1 · pack",
+    "group": "ComfyUI",
+    "desc": "For creating images",
+    "source": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+    "files": [
+      {
+        "name": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+        "bytes": 7256783064
+      },
+      {
+        "name": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+        "bytes": 9350798360
+      },
+      {
+        "name": "vae/qwen_image_2.1_vae_bf16.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors",
+        "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+        "bytes": 675509688
+      },
+      {
+        "name": "text_encoders/qwen3.5_9b_qwen_image_2.1_pe_i2i.int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/text_encoders/qwen3.5_9b_qwen_image_2.1_pe_i2i.int8_convrot.safetensors",
+        "sha256": "32707d01b427e488af252b95c551989aad59f9fec611a694f5db6bde7f0f1f6c",
+        "bytes": 9471072252
+      },
+      {
+        "name": "diffusion_models/qwen-image-2.1-UC-Q4_K_M.gguf",
+        "url": "https://huggingface.co/KasugaiSakura/Qwen-Image-2.1-Uncensored-Abenzerps-GGUF/resolve/240ef1d68f778115f8ff69965eca9ad6d3ccdcf1/qwen-image-2.1-UC-Q4_K_M.gguf",
+        "sha256": "e79c8a009f2ecbdb6c70fd663d9aea9ee304a0d91f347e4169a756b8ad141b41",
+        "bytes": 4604558112
+      },
+      {
+        "name": "text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors",
+        "sha256": "9182abae56fe05459840a86d22abd21f972061c92fce032630af680c8c5178d3",
+        "bytes": 9471072252
+      },
+      {
+        "name": "model_patches/qwen_image_2.1_fun_controlnet_union_int8_convrot.safetensors",
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/model_patches/qwen_image_2.1_fun_controlnet_union_int8_convrot.safetensors",
+        "sha256": "07aa961570ac0e03d4ca936aecd76854d077a33cde69b5092399afba01b3715d",
+        "bytes": 3779298944
+      }
+    ]
+  },
+  {
+    "id": "qwen3-tts-customvoice-0-6b",
+    "name": "Qwen3-TTS · CustomVoice 0.6B",
+    "group": "Pinokio",
+    "desc": "For creating custom voices",
+    "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+    "files": [
+      {
+        "name": "model/config.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/config.json",
+        "sha256": "81aca2b6fac304944d8acf345272d8a9a727d5fc2e2e66b222ab4729340c7455",
+        "bytes": 4908
+      },
+      {
+        "name": "model/generation_config.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/generation_config.json",
+        "sha256": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa",
+        "bytes": 245
+      },
+      {
+        "name": "model/merges.txt",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/merges.txt",
+        "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+        "bytes": 1671839
+      },
+      {
+        "name": "model/model.safetensors",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/model.safetensors",
+        "sha256": "bc3c7e785eb961179c25450d1acff03f839e0002f2f3a5aeb67b5735c0fa2adb",
+        "bytes": 1811626576
+      },
+      {
+        "name": "model/preprocessor_config.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/preprocessor_config.json",
+        "sha256": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119",
+        "bytes": 127
+      },
+      {
+        "name": "model/speech_tokenizer/config.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/config.json",
+        "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167",
+        "bytes": 2336
+      },
+      {
+        "name": "model/speech_tokenizer/configuration.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/configuration.json",
+        "sha256": "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd",
+        "bytes": 76
+      },
+      {
+        "name": "model/speech_tokenizer/model.safetensors",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/model.safetensors",
+        "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+        "bytes": 682293092
+      },
+      {
+        "name": "model/speech_tokenizer/preprocessor_config.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/preprocessor_config.json",
+        "sha256": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb",
+        "bytes": 234
+      },
+      {
+        "name": "model/tokenizer_config.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/tokenizer_config.json",
+        "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670",
+        "bytes": 7344
+      },
+      {
+        "name": "model/vocab.json",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5/vocab.json",
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "bytes": 2776833
+      }
+    ]
+  },
+  {
+    "id": "transcribr-whisper-large-v3",
+    "name": "Transcribr · Whisper large-v3",
+    "group": "Pinokio",
+    "desc": "For audio transcription",
+    "source": "https://huggingface.co/Systran/faster-whisper-large-v3",
+    "files": [
+      {
+        "name": "cache/HF_HOME/hub/models--Systran--faster-whisper-large-v3/snapshots/edaa852ec7e145841d8ffdb056a99866b5f0a478/config.json",
+        "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/config.json",
+        "sha256": "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9",
+        "bytes": 2394
+      },
+      {
+        "name": "cache/HF_HOME/hub/models--Systran--faster-whisper-large-v3/snapshots/edaa852ec7e145841d8ffdb056a99866b5f0a478/model.bin",
+        "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/model.bin",
+        "sha256": "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1",
+        "bytes": 3087284237
+      },
+      {
+        "name": "cache/HF_HOME/hub/models--Systran--faster-whisper-large-v3/snapshots/edaa852ec7e145841d8ffdb056a99866b5f0a478/preprocessor_config.json",
+        "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/preprocessor_config.json",
+        "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+        "bytes": 340
+      },
+      {
+        "name": "cache/HF_HOME/hub/models--Systran--faster-whisper-large-v3/snapshots/edaa852ec7e145841d8ffdb056a99866b5f0a478/tokenizer.json",
+        "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/tokenizer.json",
+        "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+        "bytes": 2480617
+      },
+      {
+        "name": "cache/HF_HOME/hub/models--Systran--faster-whisper-large-v3/snapshots/edaa852ec7e145841d8ffdb056a99866b5f0a478/vocabulary.json",
+        "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/vocabulary.json",
+        "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+        "bytes": 1068114
+      }
+    ]
+  }
+]
