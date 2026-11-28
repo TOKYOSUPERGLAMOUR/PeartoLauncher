@@ -23,3 +23,10 @@ The catalog is not an authorization to use or redistribute third-party content.
 Third-party artwork, names and marks: see TRADEMARKS.md. No third-party rights
 are granted by this distribution. Asset provenance and permissions must be
 verified before public release.
+
+Microsoft WebView2 SDK native loader 1.0.3800.47 (BSD-3-Clause).
+Copyright (C) Microsoft Corporation. All rights reserved.
+See licenses/microsoft-webview2/LICENSE.txt and manifest.json in binary
+packages, and scripts/license-evidence/microsoft-webview2-1.0.3800.47/
+in source. The separately installed WebView2 Runtime has its own terms.
+No Microsoft endorsement is implied.

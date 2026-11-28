@@ -76,7 +76,19 @@ try {
         $rows += (@($pkg.name,$pkg.version,$expression,($copied -join ';'),$pkg.source) -join "`t")
     }
     $selectionRows | Set-Content -LiteralPath (Join-Path $cargoDir 'LICENSE_SELECTIONS.tsv') -Encoding UTF8
-    $review += 'Native WebView2 SDK/loader: separate Microsoft redistribution terms and notices must be verified before public release.'
+    # Microsoft native loader: reviewed SDK license and version-pinned evidence.
+    $wv = Join-Path $evidenceRoot 'microsoft-webview2-1.0.3800.47'
+    $wvManifest = Get-Content -LiteralPath (Join-Path $wv 'manifest.json') -Raw | ConvertFrom-Json
+    $wvPackages = @($metadata.packages | Where-Object { $_.name -eq 'webview2-com-sys' })
+    if ($wvPackages.Count -ne 1 -or $wvPackages[0].version -ne $wvManifest.crate_version) { throw 'WebView2 version changed: update native license evidence.' }
+    $wvLib = Join-Path (Split-Path -Parent $wvPackages[0].manifest_path) 'x64\WebView2LoaderStatic.lib'
+    $wvLicense = Join-Path $wv 'LICENSE.txt'
+    if ((Get-FileHash -LiteralPath $wvLib -Algorithm SHA256).Hash -ne $wvManifest.static_loader_sha256) { throw 'WebView2 native library hash changed.' }
+    if ((Get-FileHash -LiteralPath $wvLicense -Algorithm SHA256).Hash -ne $wvManifest.license_sha256) { throw 'WebView2 native license hash changed.' }
+    $wvDest = Join-Path $Destination 'microsoft-webview2'
+    New-Item -ItemType Directory -Path $wvDest -Force | Out-Null
+    Copy-Item -LiteralPath $wvLicense -Destination (Join-Path $wvDest 'LICENSE.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $wv 'manifest.json') -Destination $wvDest -Force
     $rows | Set-Content -LiteralPath (Join-Path $cargoDir 'DEPENDENCIES.tsv') -Encoding UTF8
     @('Manual review is required before public distribution. This list is not a legal clearance.', 'Inspect every dependency license and all bundled third-party components, including notices not collected by filename.') + $review | Set-Content -LiteralPath (Join-Path $cargoDir 'REVIEW_REQUIRED.txt') -Encoding UTF8
     $xtermDir = Join-Path $Destination 'xterm'
