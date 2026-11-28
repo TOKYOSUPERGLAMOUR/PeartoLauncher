@@ -25,7 +25,7 @@ getrandom = "0.4"
 
 
 base64 = "0.22"
-jsonwebtoken = { version = "9.3", default-features = false }
+jsonwebtoken = { version = "10.3", default-features = false }
 tar = "0.4.46"
 brotli = "9.1.3"
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
