@@ -1,16 +1,16 @@
-﻿<p align="center">
+<p align="center">
   <img src="assets/PeartoLauncher.webp" alt="PeartoLauncher" width="680">
 </p>
 
 <h1 align="center">PeartoLauncher</h1>
 <p align="center">Your AI workspace. One native Windows launcher.</p>
 <p align="center">
-  <a href="https://github.com/TOKYOSUPERGLAMOUR/PeartoLauncher/releases/tag/v1.0.0"><strong>Download Windows x64</strong></a> Â·
-  <a href="LICENSE">Apache-2.0</a> Â·
+  <a href="https://github.com/TOKYOSUPERGLAMOUR/PeartoLauncher/releases/tag/v1.0.0"><strong>Download Windows x64</strong></a> |
+  <a href="LICENSE">Apache-2.0</a> |
   <a href="https://paypal.me/francescozani95">Support via PayPal</a>
 </p>
 
-**Public alpha Â· Windows x64 Â· Portable Â· Native Rust**
+**Public alpha | Windows x64 | Portable | Native Rust**
 
 PeartoLauncher brings AI applications, local models, agents, runtimes, MCP servers and skills into a single desktop workspace. Install the resources you need from the catalog, manage their local configuration, monitor your hardware and open compatible web interfaces inside the launcher.
 
