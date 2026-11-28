@@ -1,0 +1,32 @@
+PeartoLauncher - third-party notices
+
+The Apache License 2.0 applies only to PeartoLauncher code that its contributors
+are authorized to license. Third-party components retain their own terms.
+
+Bundled terminal renderer and FitAddon: xterm.js (MIT).
+Upstream: https://github.com/xtermjs/xterm.js
+The supplied upstream notice is included in licenses/xterm/LICENSE-xterm.txt
+in binary distributions and in crates/peartolauncher/src/terminal_web/ in source.
+
+Rust dependencies: see licenses/cargo/DEPENDENCIES.tsv and the accompanying
+license files generated from Cargo.lock and downloaded crate manifests during
+packaging. REVIEW_REQUIRED.txt identifies items needing manual assessment.
+The inventory includes build and other platform dependencies conservatively;
+not every listed package is linked into the Windows executable. Inclusion of
+an upstream license file does not itself establish license compatibility.
+
+External catalog items: downloaded or installed separately. See
+CATALOG_SOURCES.tsv for the sources declared in the catalog. Their licenses,
+service terms, usage restrictions and any required subscriptions are separate.
+The catalog is not an authorization to use or redistribute third-party content.
+
+Third-party artwork, names and marks: see TRADEMARKS.md. No third-party rights
+are granted by this distribution. Asset provenance and permissions must be
+verified before public release.
+
+Microsoft WebView2 SDK native loader 1.0.3800.47 (BSD-3-Clause).
+Copyright (C) Microsoft Corporation. All rights reserved.
+See licenses/microsoft-webview2/LICENSE.txt and manifest.json in binary
+packages, and scripts/license-evidence/microsoft-webview2-1.0.3800.47/
+in source. The separately installed WebView2 Runtime has its own terms.
+No Microsoft endorsement is implied.
