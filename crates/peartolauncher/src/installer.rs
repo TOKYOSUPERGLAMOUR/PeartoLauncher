@@ -27,7 +27,7 @@ fn patch_bolt_agent_model(path: &Path) -> Result<()> {
     let source = fs::read_to_string(path)?.replace("\r\n", "\n");
     let wrapper = "  return {\n    ...normalized,\n    doStream:";
     if source.matches(wrapper).count() != 2 {
-        return Err("Wrapper del modello Agent Bolt inatteso".into());
+        return Err("Unexpected Bolt agent model wrapper".into());
     }
     // AI SDK exposes these fields as prototype getters. Object spread drops
     // them, and streamText needs the provider before it can issue a request.
@@ -54,9 +54,9 @@ fn bolt_build_directory(path: &Path) -> std::io::Result<PathBuf> {
 fn patch_bolt_mcp_availability(path: &Path) -> Result<()> {
     let source = fs::read_to_string(path)?.replace("\r\n", "\n");
     let start = source.find("  async checkServersAvailabilities() {\n")
-        .ok_or("Controllo aggiornamento MCP Bolt non riconosciuto")?;
+        .ok_or("Unrecognized Bolt MCP update check")?;
     let end = start + source[start..].find("  private async _closeClients()")
-        .ok_or("Fine controllo MCP Bolt non riconosciuta")?;
+        .ok_or("Unrecognized end of the Bolt MCP check")?;
     let section = &source[start..end];
     let connect = "          client = await this._createMCPClient(serverName, this._config?.mcpServers[serverName]);";
     if section.matches(connect).count() != 1
@@ -64,7 +64,7 @@ fn patch_bolt_mcp_availability(path: &Path) -> Result<()> {
         || section.matches("catch (error) {").count() != 2
         || section.matches("Object.entries(this._mcpToolsPerServer)").count() != 1
     {
-        return Err("Versione del servizio MCP Bolt inattesa".into());
+        return Err("Unexpected Bolt MCP service version".into());
     }
     // Availability requests can finish after updateConfig closes and replaces
     // the client map. A completed check must write to its own generation only.
@@ -197,14 +197,14 @@ fn install(
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         fs::rename(&log, root.join("Logs").join(format!("{}-install-{stamp}.log", entry.id)))?;
     }
-    append_install_log(root, &entry.id, &format!("[Launcher] Installazione: {}", entry.name))?;
+    append_install_log(root, &entry.id, &format!("[Launcher] Installing: {}", entry.name))?;
     let result = install_inner(root, entry, cancel, tx, ocr).and_then(|profile| {
         install_bundled_mcp(root, entry, cancel, tx)?;
         Ok(profile)
     });
     let summary = match &result {
-        Ok(_) => "[Launcher] Preparazione completata; profilo pronto per la registrazione".to_owned(),
-        Err(error) => format!("[Launcher] ERRORE: {error}"),
+        Ok(_) => "[Launcher] Preparation complete. Profile ready for registration.".to_owned(),
+        Err(error) => format!("[Launcher] ERROR: {error}"),
     };
     let _ = append_install_log(root, &entry.id, &summary);
     result
@@ -214,9 +214,9 @@ fn install_bundled_mcp(root: &Path, entry: &Entry, cancel: &Arc<AtomicBool>, tx:
     if matches!(entry.id.as_str(), crate::catalog_view::COMFY_RUNTIME | "comfyui-portable")
         && !crate::additional_mcp::comfy_installed(root)
     {
-        install_phase(root, &entry.id, tx, "Installazione del connettore MCP di ComfyUI");
+        install_phase(root, &entry.id, tx, "Installing the ComfyUI MCP connector");
         let downloads = install_comfy_mcp(root, cancel)
-            .map_err(|error| std::io::Error::other(format!("ComfyUI MCP: {error}. Consulta comfy-mcp-install.log.")))?;
+            .map_err(|error| std::io::Error::other(format!("ComfyUI MCP: {error}. See comfy-mcp-install.log.")))?;
         for path in downloads { let _ = tx.send(Event::InstallerDownload(path)); }
     }
     Ok(())
@@ -230,11 +230,11 @@ fn install_inner(
     ocr: (crate::ocr::Variant, bool),
 ) -> Result<Profile> {
     if cancel.load(Ordering::Relaxed) {
-        return Err("Operazione annullata".into());
+        return Err("Operation canceled".into());
     }
     let versions = root.join("Apps").join(&entry.id).join("Versions");
     storage::managed_dir(root, &versions)?;
-    let revision = revision(&entry.id).ok_or("Installazione automatica non disponibile")?;
+    let revision = revision(&entry.id).ok_or("Automatic installation unavailable")?;
     let dest = versions.join(revision);
     if dest.is_dir() {
         storage::managed_dir(root, &dest)?;
@@ -246,7 +246,7 @@ fn install_inner(
             let current = root.join(&profile.program);
             if current.file_name().is_some_and(|name| name.eq_ignore_ascii_case("node.exe"))
                 && !crate::node_runtime::executable(root, version).is_file() {
-                let source = current.parent().ok_or("Cartella Node mancante")?;
+                let source = current.parent().ok_or("Missing Node.js directory")?;
                 crate::node_runtime::ensure_from(root, version, source)?;
             }
             if current.file_name().is_some_and(|name| name.eq_ignore_ascii_case("node.exe")) {
@@ -256,7 +256,7 @@ fn install_inner(
             }
         }
         validate_install(root, &dest, &profile)?;
-        install_phase(root, &entry.id, tx, "Riutilizzo della versione già installata");
+        install_phase(root, &entry.id, tx, "Reusing the installed version");
         if entry.id == "minicpm-ocr" { install_ocr_pack(root, entry, cancel, tx, ocr)?; }
         if audio_model_id(&entry.id).is_some() { install_audio_model(root, entry, cancel, tx)?; }
         return Ok(profile);
@@ -299,12 +299,12 @@ fn install_inner(
                 .files
                 .iter()
                 .find(|file| file.name == "bolt.diy-v1.0.3.zip")
-                .ok_or("Archivio bolt.diy mancante")?;
+                .ok_or("Missing bolt.diy archive")?;
             let archive = fetch(root, entry, asset, cancel, tx)?;
             storage::unpack_zip(&archive, &stage, cancel)?;
             let cwd = stage.join("bolt.diy-1.0.3");
             if !cwd.join("pnpm-lock.yaml").is_file() {
-                return Err("Il codice di bolt.diy non contiene il lockfile pnpm".into());
+                return Err("The bolt.diy source lacks a pnpm lockfile".into());
             }
             let store_path = cwd.join("app/lib/stores/mcp.ts");
             let mut store = OpenOptions::new().append(true).open(store_path)?;
@@ -314,7 +314,7 @@ fn install_inner(
             let chat = fs::read_to_string(&chat_path)?.replace("\r\n", "\n");
             let listener = "      window.addEventListener(API_KEYS_UPDATED_EVENT, handleApiKeysUpdated);\n\n      return () => window.removeEventListener(API_KEYS_UPDATED_EVENT, handleApiKeysUpdated);";
             if chat.matches(listener).count() != 1 {
-                return Err("Versione del componente chat Bolt inattesa".into());
+                return Err("Unexpected Bolt chat component version".into());
             }
             let chat = chat.replacen(listener, include_str!("bolt_chat_models.ts").trim_end(), 1);
             fs::write(chat_path, format!("import {{ providersStore as nexusProvidersStore }} from '~/lib/stores/settings';\n{chat}"))?;
@@ -322,7 +322,7 @@ fn install_inner(
             patch_bolt_agent_model(&cwd.join("app/lib/.server/llm/agent-stream.ts"))?;
             let (node, pnpm) =
                 install_npm(root, &stage, entry, ("pnpm", "9.15.9", "pnpm"), cancel, tx)?;
-            install_phase(root, &entry.id, tx, "Preparazione di bolt.diy");
+            install_phase(root, &entry.id, tx, "Preparing bolt.diy");
             let log = OpenOptions::new()
                 .append(true)
                 .open(root.join("Logs/bolt-diy-install.log"))?;
@@ -360,7 +360,7 @@ fn install_inner(
             fs::write(cwd.join(BOLT_LIVE_MCP_MARKER), b"v1\n")?;
             fs::write(cwd.join(BOLT_AGENT_FIX_MARKER), b"v1\n")?;
             if !cwd.join("node_modules/vite/bin/vite.js").is_file() {
-                return Err("Vite assente dopo la preparazione di bolt.diy".into());
+                return Err("Vite is missing after bolt.diy setup".into());
             }
             profile.args = BOLT_ARGS.into();
             profile.health = "/api/configured-providers".into();
@@ -382,7 +382,7 @@ fn install_inner(
                 .args(["-I", "-c", "import browser_use.mcp.cli_mcp"]);
             setup_output(root, &entry.id, &mut mcp)?;
             workspace::run_setup(&mut mcp, cancel)?;
-            let relative = python.strip_prefix(&stage)?.to_str().ok_or("Percorso Python non valido")?;
+            let relative = python.strip_prefix(&stage)?.to_str().ok_or("Invalid Python path")?;
             // Native shim resolves private Python relative to the installed version.
             fs::write(stage.join("browser-use-python.txt"), relative)?;
             fs::write(stage.join("browser-use.exe"), include_bytes!(concat!(env!("OUT_DIR"), "/browser-use.exe")))?;
@@ -397,17 +397,17 @@ fn install_inner(
             let wheel = fetch(
                 root,
                 entry,
-                entry.files.first().ok_or("Wheel mancante")?,
+                entry.files.first().ok_or("Missing wheel")?,
                 cancel,
                 tx,
             )?;
             let python = install_python(root, &stage, entry, (&wheel, false), cancel, tx)?;
             let site = python
                 .parent()
-                .ok_or("Cartella Python mancante")?
+                .ok_or("Missing Python directory")?
                 .join("Lib/site-packages");
             if !site.join("qwen_tts/cli/demo.py").is_file() {
-                return Err("Comando Qwen3-TTS assente dopo l'installazione".into());
+                return Err("Qwen3-TTS command is missing after installation".into());
             }
             install_audio_model(root, entry, cancel, tx)?;
             profile.args = concat!(
@@ -419,15 +419,15 @@ fn install_inner(
             profile.endpoint = "http://127.0.0.1:8000".into();
             (python, stage.clone())
         } else if entry.id == "transcribr" {
-            let source = entry.files.first().ok_or("Archivio Transcribr mancante")?;
+            let source = entry.files.first().ok_or("Missing Transcribr archive")?;
             let archive = fetch(root, entry, source, cancel, tx)?;
-            install_phase(root, &entry.id, tx, "Estrazione di Transcribr");
+            install_phase(root, &entry.id, tx, "Extracting Transcribr");
             storage::unpack_zip(&archive, &stage, cancel)?;
             let cwd = stage.join(format!("Transcribr-Pinokio-{}", source.name));
             let script = cwd.join("app/app.py");
             let requirements = cwd.join("app/requirements.txt");
             if !script.is_file() || !requirements.is_file() {
-                return Err("Distribuzione di Transcribr incompleta".into());
+                return Err("Incomplete Transcribr distribution".into());
             }
             let python = install_python(root, &stage, entry, (&requirements, true), cancel, tx)?;
             install_audio_model(root, entry, cancel, tx)?;
@@ -438,21 +438,21 @@ fn install_inner(
             let engine = peartolauncher::catalog()
                 .into_iter()
                 .find(|e| e.id == "llama-cpp-cuda-dflash2")
-                .ok_or("Manifest llama.cpp mancante")?;
+                .ok_or("Missing llama.cpp manifest")?;
             let archive = fetch(
                 root,
                 &engine,
-                engine.files.first().ok_or("Pacchetto llama.cpp mancante")?,
+                engine.files.first().ok_or("Missing llama.cpp package")?,
                 cancel,
                 tx,
             )?;
-            install_phase(root, &entry.id, tx, "Estrazione del runtime privato per OCR");
+            install_phase(root, &entry.id, tx, "Extracting the private OCR runtime");
             storage::unpack_zip(&archive, &stage, cancel)?;
             let executable = crate::find_executable(&stage, |name| name == "llama-server.exe")
-                .ok_or("llama-server.exe assente dal pacchetto")?;
+                .ok_or("The package is missing llama-server.exe")?;
             let cwd = executable
                 .parent()
-                .ok_or("Cartella OCR mancante")?
+                .ok_or("Missing OCR directory")?
                 .to_owned();
             install_cuda(root, &engine, &cwd, cancel, tx)?;
             install_ocr_pack(root, entry, cancel, tx, ocr)?;
@@ -464,13 +464,13 @@ fn install_inner(
             let archive = fetch(
                 root,
                 entry,
-                entry.files.first().ok_or("Pacchetto mancante")?,
+                entry.files.first().ok_or("Missing package")?,
                 cancel,
                 tx,
             )?;
-            install_phase(root, &entry.id, tx, "Estrazione di Python, PyTorch e ComfyUI");
+            install_phase(root, &entry.id, tx, "Extracting Python, PyTorch, and ComfyUI");
             let log = OpenOptions::new().create(true).append(true).open(root.join("Logs/comfyui-portable-install.log"))?;
-            let system = PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot assente")?);
+            let system = PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot is missing")?);
             let mut command = Command::new(system.join("System32/tar.exe"));
             command
                 .args(["-xf"])
@@ -486,7 +486,7 @@ fn install_inner(
             let cwd = stage.join("ComfyUI_windows_portable");
             let python = cwd.join("python_embeded/python.exe");
             if !python.is_file() || !cwd.join("ComfyUI/main.py").is_file() {
-                return Err("Distribuzione portable di ComfyUI incompleta".into());
+                return Err("Incomplete portable ComfyUI distribution".into());
             }
             profile.args =
                 r#"-s ComfyUI\main.py --windows-standalone-build --disable-auto-launch --listen 127.0.0.1 --port 8188"#
@@ -495,9 +495,9 @@ fn install_inner(
             profile.health = "/system_stats".into();
             (python, cwd)
         } else {
-            let asset = entry.files.first().ok_or("Pacchetto mancante")?;
+            let asset = entry.files.first().ok_or("Missing package")?;
             let archive = fetch(root, entry, asset, cancel, tx)?;
-            install_phase(root, &entry.id, tx, "Estrazione del pacchetto");
+            install_phase(root, &entry.id, tx, "Extracting the package");
             storage::unpack_zip(&archive, &stage, cancel)?;
             let executable = crate::find_executable(&stage, |name| match entry.id.as_str() {
                 "atomic-agent" => matches!(name, "atomic-agent.exe" | "atomic.exe"),
@@ -505,7 +505,7 @@ fn install_inner(
                 "llm-wiki" => name.starts_with("llm") && name.ends_with(".exe"),
                 _ => false,
             })
-            .ok_or("Eseguibile atteso assente dal pacchetto")?;
+            .ok_or("The package is missing the expected executable")?;
             match entry.id.as_str() {
                 "atomic-agent" => {
                     // Default to the full native TUI; web panel is optional at launch.
@@ -527,7 +527,7 @@ fn install_inner(
                 let script = cwd.join("mcp-server/dist/src/index.js");
                 let sdk = cwd.join("mcp-server/node_modules/@modelcontextprotocol/sdk/package.json");
                 if !script.is_file() || !sdk.is_file() {
-                    install_phase(root, &entry.id, tx, "LLM Wiki disponibile; file MCP non presenti nel pacchetto");
+                    install_phase(root, &entry.id, tx, "LLM Wiki is available. The package lacks the MCP files.");
                 }
             }
             (executable, cwd)
@@ -540,7 +540,7 @@ fn install_inner(
             Ok(target
                 .strip_prefix(root)?
                 .to_str()
-                .ok_or("Percorso non valido")?
+                .ok_or("Invalid path")?
                 .into())
         };
         profile.program = relative(&executable)?;
@@ -550,7 +550,7 @@ fn install_inner(
             serde_json::to_vec_pretty(&profile)?,
         )?;
         if cancel.load(Ordering::Relaxed) {
-            return Err("Operazione annullata".into());
+            return Err("Operation canceled".into());
         }
         if entry.id == "browser-use" {
             remove_browser_python_alias(root, &stage)?;
@@ -565,7 +565,7 @@ fn install_inner(
     if result.is_err() {
         // npm may briefly leave open handles after the job has stopped.
         if let Err(error) = clean_detached(&stage) {
-            let _ = append_install_log(root, &entry.id, &format!("[Launcher] Staging non rimosso: {error}"));
+            let _ = append_install_log(root, &entry.id, &format!("[Launcher] Could not remove staging directory: {error}"));
         }
     }
     result
@@ -623,7 +623,7 @@ fn apply_comfy_attention(args: &mut String, mode: ComfyMode) -> Result<()> {
     if args.split_whitespace().any(|arg| matches!(arg,
         "--use-ck-attention" | "--use-sage-attention" | "--use-pytorch-cross-attention" |
         "--use-split-cross-attention" | "--use-quad-cross-attention" | "--use-flash-attention")) {
-        return Err("Rimuovi i flag attention personalizzati dal profilo prima di scegliere una modalità.".into());
+        return Err("Remove custom attention flags from the profile before selecting a mode.".into());
     }
     match mode {
         ComfyMode::Normal => (),
@@ -635,7 +635,7 @@ fn apply_comfy_attention(args: &mut String, mode: ComfyMode) -> Result<()> {
 
 pub fn configure_comfy_mode(root: &Path, profile: &mut Profile, mode: ComfyMode) -> Result<()> {
     if mode == ComfyMode::Sage && !comfy_sage_available(root, profile) {
-        return Err("Sage Attention non installata. Installa SageAttention nell'ambiente di ComfyUI Easy Install.".into());
+        return Err("SageAttention is missing. Install SageAttention in the ComfyUI Easy Install environment.".into());
     }
     apply_comfy_attention(&mut profile.args, mode)
 }
@@ -713,7 +713,7 @@ pub fn migrate_comfy_runtime(root: &Path, profile: &mut Profile) -> Result<bool>
         return Ok(false);
     }
     let versions = root.join("Apps").join(crate::catalog_view::COMFY_RUNTIME).join("Versions");
-    let version = cwd.parent().ok_or("Versione di ComfyUI non valida")?;
+    let version = cwd.parent().ok_or("Invalid ComfyUI version")?;
     if !version.strip_prefix(&versions).is_ok_and(|path| {
         matches!(path.components().next(), Some(std::path::Component::Normal(_)))
             && path.components().count() == 1
@@ -738,14 +738,14 @@ pub fn migrate_comfy_runtime(root: &Path, profile: &mut Profile) -> Result<bool>
         Ok(checked(&python)? && python.is_file() && checked(&main)? && main.is_file())
     };
     if checked(&cwd)? {
-        if checked(&compact)? { return Err("Esistono due cartelle del runtime ComfyUI".into()); }
-        if !complete(&cwd)? { return Err("Installazione ComfyUI incompleta".into()); }
+        if checked(&compact)? { return Err("Two ComfyUI runtime directories exist".into()); }
+        if !complete(&cwd)? { return Err("Incomplete ComfyUI installation".into()); }
         if crate::workspace::port_occupied(&profile.endpoint) {
-            return Err("Chiudi ComfyUI prima di aggiornare il percorso del runtime".into());
+            return Err("Close ComfyUI before updating the runtime path".into());
         }
         fs::rename(&cwd, &compact)?;
     }
-    if !complete(&compact)? { return Err("Runtime ComfyUI non trovato".into()); }
+    if !complete(&compact)? { return Err("ComfyUI runtime not found".into()); }
 
     let new_cwd = compact.strip_prefix(root)?.to_string_lossy().into_owned();
     let new_program = compact.join(COMFY_PYTHON).strip_prefix(root)?.to_string_lossy().into_owned();
@@ -848,7 +848,7 @@ pub fn validate_install(root: &Path, version: &Path, profile: &Profile) -> Resul
             || crate::node_runtime::is_managed_path(root, &program))
         || !fs::canonicalize(cwd)?.starts_with(&version)
     {
-        return Err("Profilo dell'installazione incompleto o fuori dalla versione gestita".into());
+        return Err("The installation profile is incomplete or points outside the managed version".into());
     }
     Ok(())
 }
@@ -856,10 +856,10 @@ pub fn validate_install(root: &Path, version: &Path, profile: &Profile) -> Resul
 pub fn detach_versions(root: &Path, id: &str) -> Result<PathBuf> {
     let id = peartolauncher::safe_relative(id)
         .filter(|path| path.components().count() == 1)
-        .ok_or("ID applicazione non valido")?;
+        .ok_or("Invalid application ID")?;
     let versions = root.join("Apps").join(&id).join("Versions");
     if !versions.is_dir() {
-        return Err("Nessuna versione gestita disponibile".into());
+        return Err("No managed version available".into());
     }
     storage::managed_dir(root, &versions)?;
     let cleanup = root.join("Temp");
@@ -885,15 +885,15 @@ pub fn detach_versions(root: &Path, id: &str) -> Result<PathBuf> {
 pub fn detach_app_and_runtime(root: &Path, id: &str, runtime: &Path) -> Result<PathBuf> {
     let id = peartolauncher::safe_relative(id)
         .filter(|path| path.components().count() == 1)
-        .ok_or("ID applicazione non valido")?;
+        .ok_or("Invalid application ID")?;
     let versions = root.join("Apps").join(&id).join("Versions");
-    if !versions.is_dir() { return Err("Nessuna versione gestita disponibile".into()); }
+    if !versions.is_dir() { return Err("No managed version available".into()); }
     storage::managed_dir(root, &versions)?;
     let expected_runtime = crate::node_runtime::version_for(id.to_str().unwrap_or_default())
         .map(|version| crate::node_runtime::runtime(root, version))
-        .ok_or("Applicazione senza runtime Node condiviso")?;
+        .ok_or("Application has no shared Node.js runtime")?;
     if runtime != expected_runtime {
-        return Err("Runtime condiviso fuori dalla cartella gestita".into());
+        return Err("Shared runtime is outside the managed directory".into());
     }
     storage::managed_dir(root, runtime)?;
     if id == Path::new("browser-use") {
@@ -992,22 +992,22 @@ pub fn audio_model_ready(root: &Path, entries: &[Entry], id: &str) -> bool {
 }
 fn install_audio_model(root: &Path, entry: &Entry, cancel: &Arc<AtomicBool>, tx: &mpsc::Sender<Event>) -> Result<()> {
     let catalog = peartolauncher::catalog();
-    let id = audio_model_id(&entry.id).ok_or("Ricetta modello audio assente")?;
-    let model = catalog.iter().find(|e| e.id == id).ok_or("Manifest modello audio mancante")?;
-    if model.files.is_empty() { return Err("File modello audio mancanti".into()); }
+    let id = audio_model_id(&entry.id).ok_or("Missing audio model recipe")?;
+    let model = catalog.iter().find(|e| e.id == id).ok_or("Missing audio model manifest")?;
+    if model.files.is_empty() { return Err("Missing audio model files".into()); }
     for file in &model.files {
-        if cancel.load(Ordering::Relaxed) { return Err("Operazione annullata".into()); }
-        let _ = append_install_log(root, &entry.id, &format!("[Launcher] Modello: {}", file.name));
+        if cancel.load(Ordering::Relaxed) { return Err("Operation canceled".into()); }
+        let _ = append_install_log(root, &entry.id, &format!("[Launcher] Model: {}", file.name));
         fetch(root, model, file, cancel, tx)?;
     }
-    if !audio_model_ready(root, &catalog, &entry.id) { return Err("Modello audio incompleto".into()); }
+    if !audio_model_ready(root, &catalog, &entry.id) { return Err("Incomplete audio model".into()); }
     if entry.id == "transcribr" {
         // faster-whisper resolves the named model through the HF cache. Publish
         // the pinned snapshot reference only if no existing main ref is present.
-        let first = storage::destination(root, model, &model.files[0]).ok_or("Cache Whisper non valida")?;
-        let snapshot = first.parent().ok_or("Snapshot Whisper mancante")?;
-        let commit = snapshot.file_name().and_then(|n| n.to_str()).ok_or("Revisione Whisper mancante")?;
-        let repo = snapshot.parent().and_then(Path::parent).ok_or("Repository Whisper mancante")?;
+        let first = storage::destination(root, model, &model.files[0]).ok_or("Invalid Whisper cache")?;
+        let snapshot = first.parent().ok_or("Missing Whisper snapshot")?;
+        let commit = snapshot.file_name().and_then(|n| n.to_str()).ok_or("Missing Whisper revision")?;
+        let repo = snapshot.parent().and_then(Path::parent).ok_or("Missing Whisper repository")?;
         let refs = repo.join("refs");
         storage::managed_dir(root, &refs)?;
         match OpenOptions::new().write(true).create_new(true).open(refs.join("main")) {
@@ -1022,9 +1022,9 @@ fn install_audio_model(root: &Path, entry: &Entry, cancel: &Arc<AtomicBool>, tx:
 // Browser Use's executable is a dependency of the shared skill, not a second card.
 pub(crate) fn ensure_browser_cli(root: &Path, cancel: &Arc<AtomicBool>, tx: &mpsc::Sender<Event>) -> Result<()> {
     if browser_cli(root).is_some() { return Ok(()); }
-    let entry = peartolauncher::catalog().into_iter().find(|e| e.id == "browser-use").ok_or("Manifest Browser Use mancante")?;
+    let entry = peartolauncher::catalog().into_iter().find(|e| e.id == "browser-use").ok_or("Missing Browser Use manifest")?;
     install_inner(root, &entry, cancel, tx, crate::ocr::DEFAULT_SELECTION)?;
-    if browser_cli(root).is_none() { return Err("Runtime Browser Use non disponibile".into()); }
+    if browser_cli(root).is_none() { return Err("Browser Use runtime unavailable".into()); }
     Ok(())
 }
 
@@ -1032,11 +1032,11 @@ pub(crate) fn ensure_browser_cli(root: &Path, cancel: &Arc<AtomicBool>, tx: &mps
 fn install_ocr_pack(root: &Path, entry: &Entry, cancel: &Arc<AtomicBool>, tx: &mpsc::Sender<Event>, (variant, use_dspark): (crate::ocr::Variant, bool)) -> Result<()> {
     let catalog = peartolauncher::catalog();
     for (_, id) in variant.files(use_dspark) {
-        if cancel.load(Ordering::Relaxed) { return Err("Operazione annullata".into()); }
-        let model = catalog.iter().find(|e| e.id == id).ok_or("Manifest modello OCR mancante")?;
-        if model.files.is_empty() { return Err("File modello OCR mancante".into()); }
+        if cancel.load(Ordering::Relaxed) { return Err("Operation canceled".into()); }
+        let model = catalog.iter().find(|e| e.id == id).ok_or("Missing OCR model manifest")?;
+        if model.files.is_empty() { return Err("Missing OCR model file".into()); }
         for file in &model.files {
-            let _ = append_install_log(root, &entry.id, &format!("[Launcher] Pack OCR: {}", file.name));
+            let _ = append_install_log(root, &entry.id, &format!("[Launcher] OCR pack: {}", file.name));
             fetch(root, model, file, cancel, tx)?;
         }
     }
@@ -1050,8 +1050,8 @@ fn fetch(
     cancel: &Arc<AtomicBool>,
     tx: &mpsc::Sender<Event>,
 ) -> Result<PathBuf> {
-    let path = storage::destination(root, entry, resource).ok_or("Destinazione non valida")?;
-    let _ = append_install_log(root, &entry.id, &format!("[Launcher] Risorsa: {}", resource.name));
+    let path = storage::destination(root, entry, resource).ok_or("Invalid destination")?;
+    let _ = append_install_log(root, &entry.id, &format!("[Launcher] Resource: {}", resource.name));
     if !path.is_file()
         || (!resource.sha256.is_empty()
             && !storage::hash_file(&path)?.eq_ignore_ascii_case(&resource.sha256))
@@ -1067,9 +1067,9 @@ fn fetch(
             },
             tx,
         )?;
-        let _ = append_install_log(root, &entry.id, "[Launcher] Trasferimento completato");
+        let _ = append_install_log(root, &entry.id, "[Launcher] Transfer complete");
     } else {
-        let _ = append_install_log(root, &entry.id, "[Launcher] File già disponibile nella cache");
+        let _ = append_install_log(root, &entry.id, "[Launcher] File already cached");
     }
     if path.starts_with(root.join("Downloads").join(&entry.id)) {
         let _ = tx.send(Event::InstallerDownload(path.clone()));
@@ -1087,7 +1087,7 @@ fn install_npm(
 ) -> Result<(PathBuf, PathBuf)> {
     let (node, npm) = install_node(root, stage, entry, cancel, tx)?;
     let runtime = node.parent().unwrap().to_owned();
-    install_phase(root, &entry.id, tx, "Installazione delle dipendenze npm");
+    install_phase(root, &entry.id, tx, "Installing npm dependencies");
     let log = OpenOptions::new().create(true).append(true).open(root.join("Logs").join(format!("{}-install.log", entry.id)))?;
     let mut command = Command::new(&node);
     command
@@ -1153,7 +1153,7 @@ fn install_node(
     let node = runtime.join("node.exe");
     let npm = runtime.join("node_modules/npm/bin/npm-cli.js");
     if !node.is_file() || !npm.is_file() {
-        return Err("Distribuzione Node.js incompleta".into());
+        return Err("Incomplete Node.js distribution".into());
     }
     if let Some(shared_version) = crate::node_runtime::version_for(&entry.id) {
         let shared = crate::node_runtime::ensure_from(root, shared_version, &runtime)?;
@@ -1167,18 +1167,18 @@ fn npm_program(stage: &Path, package: &str, version: &str, bin: &str) -> Result<
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(folder.join("package.json"))?)?;
     if manifest["name"].as_str() != Some(package) || manifest["version"].as_str() != Some(version) {
-        return Err("Nome o versione npm inattesi".into());
+        return Err("Unexpected npm name or version".into());
     }
     let declared = manifest["bin"]
         .as_str()
         .or_else(|| manifest["bin"][bin].as_str())
-        .ok_or("Comando npm assente dal pacchetto")?;
+        .ok_or("The package lacks the npm command")?;
     let path = folder.join(
         peartolauncher::safe_relative(declared.trim_start_matches("./"))
-            .ok_or("Comando npm fuori dal pacchetto")?,
+            .ok_or("npm command is outside the package")?,
     );
     if !path.is_file() || !fs::canonicalize(&path)?.starts_with(fs::canonicalize(folder)?) {
-        return Err("File del comando npm assente o fuori dal pacchetto".into());
+        return Err("The npm command file is missing or outside the package".into());
     }
     Ok(path)
 }
@@ -1193,7 +1193,7 @@ fn install_python(
 ) -> Result<PathBuf> {
     let (uv, python) = install_python_runtime(root, stage, entry, cancel, tx)?;
     let site = python.parent().unwrap().join("Lib/site-packages");
-    install_phase(root, &entry.id, tx, "Installazione delle dipendenze Python");
+    install_phase(root, &entry.id, tx, "Installing Python dependencies");
     let mut install = python_setup(root, stage, entry, &uv)?;
     install
         .args(["--no-config", "pip", "install", "--python"])
@@ -1210,7 +1210,7 @@ fn install_python(
 
 pub(crate) fn install_ocr_sdk(root: &Path, stage: &Path, entry: &Entry, cancel: &Arc<AtomicBool>, tx: &mpsc::Sender<Event>) -> Result<()> {
     let (uv, python) = install_python_runtime(root, stage, entry, cancel, tx)?;
-    let site = python.parent().ok_or("Runtime OCR non valido")?.join("Lib/site-packages");
+    let site = python.parent().ok_or("Invalid OCR runtime")?.join("Lib/site-packages");
     let mut command = python_setup(root, stage, entry, &uv)?;
     workspace::run_setup(
         command.args(["--no-config", "pip", "install", "--python"]).arg(&python)
@@ -1232,11 +1232,11 @@ pub(crate) fn install_comfy_mcp(root: &Path, cancel: &Arc<AtomicBool>) -> Result
     // The repair button and both ComfyUI recipes share one versioned connector.
     static INSTALL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = loop {
-        if cancel.load(Ordering::Relaxed) { return Err("Operazione annullata".into()); }
+        if cancel.load(Ordering::Relaxed) { return Err("Operation canceled".into()); }
         match INSTALL.try_lock() {
             Ok(guard) => break guard,
             Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(100)),
-            Err(std::sync::TryLockError::Poisoned(_)) => return Err("Installazione del connettore MCP non disponibile".into()),
+            Err(std::sync::TryLockError::Poisoned(_)) => return Err("MCP connector installation unavailable".into()),
         }
     };
     if crate::additional_mcp::comfy_installed(root) { return Ok(Vec::new()); }
@@ -1265,7 +1265,7 @@ pub(crate) fn install_comfy_mcp(root: &Path, cancel: &Arc<AtomicBool>) -> Result
     })();
     if result.is_err() { let _ = fs::remove_dir_all(&stage); }
     result?;
-    let _ = append_install_log(root, &entry.id, "[Launcher] Installazione completata");
+    let _ = append_install_log(root, &entry.id, "[Launcher] Installation complete");
     Ok(rx.try_iter().filter_map(|event| match event {
         Event::InstallerDownload(path) => Some(path), _ => None,
     }).collect())
@@ -1308,19 +1308,19 @@ fn install_python_runtime(
     storage::managed_dir(root, &bootstrap)?;
     storage::unpack_zip(&uv, &bootstrap, cancel)?;
     let uv = crate::find_executable(&bootstrap, |name| name == "uv.exe")
-        .ok_or("uv.exe assente dall'archivio")?;
+        .ok_or("The archive lacks uv.exe")?;
     let python_dir = runtime.join("Python");
-    install_phase(root, &entry.id, tx, "Preparazione del runtime Python privato");
+    install_phase(root, &entry.id, tx, "Preparing the private Python runtime");
     workspace::run_setup(
         python_setup(root, stage, entry, &uv)?.args(["--no-config", "python", "install", PYTHON]),
         cancel,
     )?;
     let python = crate::find_executable(&python_dir, |name| name == "python.exe")
-        .ok_or("Il runtime non contiene python.exe")?;
+        .ok_or("The runtime lacks python.exe")?;
     if matches!(entry.id.as_str(), "kimodo" | "ai-toolkit-di-ostris" | "minicpm-ocr" | "comfy-mcp") {
         // CPython and PyTorch still use APIs with the classic Win32 path limit.
         let compact = stage.join("p");
-        fs::rename(python.parent().ok_or("Runtime Python non valido")?, &compact)?;
+        fs::rename(python.parent().ok_or("Invalid Python runtime")?, &compact)?;
         return Ok((uv, compact.join("python.exe")));
     }
     Ok((uv, python))
@@ -1350,7 +1350,7 @@ fn setup_output(root: &Path, id: &str, command: &mut Command) -> Result<()> {
         .open(root.join("Logs").join(format!("{id}-install.log")))?;
     // Do not log arguments or environment variables, which may contain credentials.
     let program = Path::new(command.get_program()).file_name().unwrap_or(command.get_program()).to_string_lossy();
-    append_install_log(root, id, &format!("[Launcher] Avvio processo: {program}"))?;
+    append_install_log(root, id, &format!("[Launcher] Starting process: {program}"))?;
     command
         .env("PYTHONUNBUFFERED", "1")
         .stdin(Stdio::null())
@@ -1443,19 +1443,23 @@ mod tests {
     fn catalog_apps_have_a_managed_recipe() {
         let missing: Vec<_> = peartolauncher::catalog()
             .into_iter()
-            .filter(|entry| entry.group == "App" && !(entry.files.is_empty() && matches!(entry.id.as_str(), "blender-mcp" | "unreal-mcp" | "artcraft-suite")) && !supported(&entry.id))
+            .filter(|entry| entry.group == "App" && !supported(&entry.id))
+            .filter(|entry| !(entry.files.is_empty() && matches!(
+                entry.id.as_str(),
+                "blender-mcp" | "unreal-mcp" | "artcraft-suite"
+            )))
             .map(|entry| entry.id)
             .collect();
-        assert!(missing.is_empty(), "Ricette assenti: {missing:?}");
+        assert!(missing.is_empty(), "Missing recipes: {missing:?}");
     }
 
     #[test]
     fn catalog_install_publishes_a_relocatable_profile_and_reuses_the_version() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target")
-            .join(format!("Installazione prova è {}", std::process::id()));
-        // Cargo usa il target del workspace, non quello del crate.
-        // Il fixture deve esistere anche quando questo test gira per primo.
+            .join(format!("Test installation è {}", std::process::id()));
+        // Cargo uses the workspace target directory.
+        // Create the crate's target directory even when this test runs first.
         fs::create_dir_all(&root).unwrap();
         storage::setup(&root).unwrap();
         let mut entry = peartolauncher::catalog()
@@ -1479,13 +1483,13 @@ mod tests {
         assert!(profile.managed && profile.terminal && profile.conpty);
         assert_eq!(profile.args,"tui");
         let log = fs::read_to_string(root.join("Logs/atomic-agent-install.log")).unwrap();
-        assert!(log.contains("Estrazione del pacchetto") && log.contains("Preparazione completata"));
+        assert!(log.contains("Extracting the package") && log.contains("Preparation complete"));
         assert!(!Path::new(&profile.program).is_absolute());
         assert_eq!(
             fs::read(root.join(&profile.program)).unwrap(),
             b"offline fixture"
         );
-        let moved = root.with_file_name(format!("Workspace spostato à {}", std::process::id()));
+        let moved = root.with_file_name(format!("Moved workspace à {}", std::process::id()));
         fs::rename(&root, &moved).unwrap();
         let reopened = install(&moved, &entry, &cancel, &tx, crate::ocr::DEFAULT_SELECTION).unwrap();
         assert_eq!(reopened.program, profile.program);
@@ -1502,7 +1506,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = base.join(format!("Portable ciclo {stamp}")).join("Data");
+        let root = base.join(format!("Portable test {stamp}")).join("Data");
         fs::create_dir_all(&root).unwrap();
         storage::setup(&root).unwrap();
         let mut entry = peartolauncher::catalog()
@@ -1526,15 +1530,13 @@ mod tests {
         profile.args.clear();
         profile.terminal = true;
         profile.conpty = true;
-        let portable = base.join(format!("Portable spostato è {stamp}"));
+        let portable = base.join(format!("Moved portable installation è {stamp}"));
         fs::rename(root.parent().unwrap(), &portable).unwrap();
         let root = portable.join("Data");
         let mut process = workspace::spawn(&root, &entry.id, &profile).unwrap();
-        assert!(process.running(), "Il terminale gestito si e' chiuso subito");
-        // Non confrontare l'intero percorso Unicode con i byte del log ConPTY:
-        // il terminale ha una larghezza fissa (110 colonne) e puo' andare a capo
-        // durante la stampa di un percorso lungo. Verifichiamo invece che cmd
-        // scriva realmente nella USERPROFILE portabile e che l'output sia letto.
+        assert!(process.running(), "The managed terminal closed immediately");
+        // ConPTY can wrap long paths at its fixed width of 110 columns.
+        // Check that cmd writes to the portable USERPROFILE and that the launcher captures its output.
         let state = root.join("Apps").join("atomic-agent").join("State");
         let probe = state.join("portable-home-check.txt");
         let marker = "AI_LAUNCHER_PORTABLE_HOME_OK";
@@ -1555,7 +1557,7 @@ mod tests {
             }
             assert!(
                 std::time::Instant::now() < deadline,
-                "ConPTY probe fallito: home={correct_home}, log={terminal_logged_output}; output: {}",
+                "ConPTY probe failed: home={correct_home}, log={terminal_logged_output}; output: {}",
                 String::from_utf8_lossy(&log_bytes)
             );
             std::thread::sleep(std::time::Duration::from_millis(30));
@@ -1582,12 +1584,12 @@ mod tests {
 /// Blender preferences are updated only after the user has explicitly consented.
 pub fn setup_blender(root:&Path, entry:&Entry, blender:&Path)->Result<(peartolauncher::ExternalMcp, Vec<PathBuf>)>{
     storage::managed_dir(root,&root.join("Logs"))?;
-    append_install_log(root,&entry.id,"[Launcher] Configurazione automatica Blender MCP")?;
-    let tasklist=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot assente")?).join("System32/tasklist.exe");
+    append_install_log(root,&entry.id,"[Launcher] Automatic Blender MCP setup")?;
+    let tasklist=PathBuf::from(std::env::var_os("SystemRoot").ok_or("SystemRoot is missing")?).join("System32/tasklist.exe");
     let ensure_closed=||->Result<()> {
         let out=Command::new(&tasklist).args(["/FI","IMAGENAME eq blender.exe","/FO","CSV","/NH"]).creation_flags(CREATE_NO_WINDOW).output()?;
-        if !out.status.success(){return Err("Impossibile controllare i processi Blender".into());}
-        if String::from_utf8_lossy(&out.stdout).to_ascii_lowercase().contains("\"blender.exe\""){return Err("Chiudi tutte le istanze di Blender prima di installare l'estensione".into());}
+        if !out.status.success(){return Err("Could not check Blender processes".into());}
+        if String::from_utf8_lossy(&out.stdout).to_ascii_lowercase().contains("\"blender.exe\""){return Err("Close all Blender instances before installing the extension".into());}
         Ok(())
     };
     ensure_closed()?;
@@ -1596,7 +1598,7 @@ pub fn setup_blender(root:&Path, entry:&Entry, blender:&Path)->Result<(peartolau
     let compatible=text.lines().find_map(|line|line.strip_prefix("Blender ")).and_then(|s|{
         let mut v=s.split('.');Some((v.next()?.parse::<u32>().ok()?,v.next()?.parse::<u32>().ok()?))
     }).is_some_and(|v|v >= (5,1));
-    if !version.status.success() || !compatible{return Err("Il server ufficiale richiede Blender 5.1 o successivo".into());}
+    if !version.status.success() || !compatible{return Err("The official server requires Blender 5.1 or later".into());}
     // Use a distinct setup directory on every attempt; never overwrite a live MCP runtime.
     let stamp=SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let stage=root.join("Apps/blender-mcp/Versions").join(format!("lab-{stamp}"));
@@ -1613,17 +1615,17 @@ pub fn setup_blender(root:&Path, entry:&Entry, blender:&Path)->Result<(peartolau
         let sources=stage.join("Source");storage::managed_dir(root,&sources)?;
         storage::unpack_zip(&archive,&sources,&cancel)?;
         let repo=if sources.join("mcp/pyproject.toml").is_file(){sources.clone()}else{
-            fs::read_dir(&sources)?.filter_map(|e|e.ok()).map(|e|e.path()).find(|p|p.join("mcp/pyproject.toml").is_file()).ok_or("Archivio Blender Lab non riconosciuto (mcp/pyproject.toml assente)")?
+            fs::read_dir(&sources)?.filter_map(|e|e.ok()).map(|e|e.path()).find(|p|p.join("mcp/pyproject.toml").is_file()).ok_or("Unrecognized Blender Lab archive. Missing mcp/pyproject.toml.")?
         };
-        let addon=[repo.join("addon/blender_mcp_addon"),repo.join("mcp/blender_mcp_addon")].into_iter().find(|p|p.join("blender_manifest.toml").is_file()).ok_or("Estensione Blender Lab non trovata nell'archivio")?;
+        let addon=[repo.join("addon/blender_mcp_addon"),repo.join("mcp/blender_mcp_addon")].into_iter().find(|p|p.join("blender_manifest.toml").is_file()).ok_or("Blender Lab extension not found in the archive")?;
         let (uv,python)=install_python_runtime(root,&stage,entry,&cancel,&tx)?;
         let venv=stage.join("Server");
-        install_phase(root,&entry.id,&tx,"Creazione ambiente MCP Blender");
+        install_phase(root,&entry.id,&tx,"Creating the Blender MCP environment");
         workspace::run_setup(python_setup(root,&stage,entry,&uv)?.args(["--no-config","venv","--python"]).arg(&python).arg(&venv),&cancel)?;
         let server_python=venv.join("Scripts/python.exe");
         workspace::run_setup(python_setup(root,&stage,entry,&uv)?.args(["--no-config","pip","install","--python"]).arg(&server_python).arg("mcp[cli]>=1.2.0,<2").arg(repo.join("mcp")),&cancel)?;
         let server=venv.join("Scripts/blender-mcp.exe");
-        if !server.is_file(){return Err("Il runtime non contiene blender-mcp.exe".into());}
+        if !server.is_file(){return Err("The runtime lacks blender-mcp.exe".into());}
         let mut check=Command::new(&server);check.arg("--help");setup_output(root,&entry.id,&mut check)?;workspace::run_setup(&mut check,&cancel)?;
         // Don't modify preferences while Blender has an open instance; it could overwrite them on exit.
         ensure_closed()?;
@@ -1632,26 +1634,26 @@ pub fn setup_blender(root:&Path, entry:&Entry, blender:&Path)->Result<(peartolau
         };
         // Refuse a duplicate installation in a second repository. Existing MCP in
         // another repository can still be registered using the manual fallback.
-        let preflight="import bpy, addon_utils; assert not any(m.__name__.startswith('bl_ext.') and m.__name__.endswith('.mcp') and m.__name__ != 'bl_ext.user_default.mcp' for m in addon_utils.modules()), 'MCP gia presente in un altro repository: evita duplicati'";
+        let preflight="import bpy, addon_utils; assert not any(m.__name__.startswith('bl_ext.') and m.__name__.endswith('.mcp') and m.__name__ != 'bl_ext.user_default.mcp' for m in addon_utils.modules()), 'MCP is already installed in another repository'";
         run_blender(&["--background".as_ref(),"--python-exit-code".as_ref(),"1".as_ref(),"--python-expr".as_ref(),preflight.as_ref()])?;
         let packages=stage.join("Extension");storage::managed_dir(root,&packages)?;
-        install_phase(root,&entry.id,&tx,"Installazione estensione ufficiale in Blender");
+        install_phase(root,&entry.id,&tx,"Installing the official Blender extension");
         run_blender(&["--command".as_ref(),"extension".as_ref(),"build".as_ref(),"--source-dir".as_ref(),addon.as_os_str(),"--output-dir".as_ref(),packages.as_os_str()])?;
         let zips:Vec<_>=fs::read_dir(&packages)?.filter_map(|e|e.ok()).map(|e|e.path()).filter(|p|p.extension().is_some_and(|e|e.eq_ignore_ascii_case("zip"))&&p.is_file()).collect();
-        if zips.len()!=1{return Err("Build estensione MCP: atteso un unico ZIP".into());}
+        if zips.len()!=1{return Err("The MCP extension build should produce one ZIP archive".into());}
         ensure_closed()?;
         // Online access is a Blender-wide preference; the installation dialog explicitly authorizes it.
         let online="import bpy; bpy.context.preferences.system.use_online_access=True; bpy.ops.wm.save_userpref()";
         run_blender(&["--background".as_ref(),"--python-exit-code".as_ref(),"1".as_ref(),"--python-expr".as_ref(),online.as_ref()])?;
         run_blender(&["--command".as_ref(),"extension".as_ref(),"install-file".as_ref(),"--repo=user_default".as_ref(),"--enable".as_ref(),zips[0].as_os_str()])?;
         // Verify the enabled add-on survives a fresh Blender process before registering it.
-        let verify="import bpy; a=bpy.context.preferences.addons.get('bl_ext.user_default.mcp'); assert a is not None, 'MCP non abilitato'; p=a.preferences; setattr(p, 'auto_start', True) if hasattr(p, 'auto_start') else None; bpy.ops.wm.save_userpref()";
+        let verify="import bpy; a=bpy.context.preferences.addons.get('bl_ext.user_default.mcp'); assert a is not None, 'MCP is disabled'; p=a.preferences; setattr(p, 'auto_start', True) if hasattr(p, 'auto_start') else None; bpy.ops.wm.save_userpref()";
         run_blender(&["--background".as_ref(),"--python-exit-code".as_ref(),"1".as_ref(),"--python-expr".as_ref(),verify.as_ref()])?;
         let spec=peartolauncher::ExternalMcp{command:server.to_string_lossy().into_owned(),blender_exe:blender.to_string_lossy().into_owned(),..Default::default()};
         crate::external_mcp::validate("blender",&spec).map_err(std::io::Error::other)?;
         Ok(spec)
     })();
-    match &result {Ok(_)=>{let _=append_install_log(root,&entry.id,"[Launcher] Estensione e server MCP pronti per la registrazione");},Err(e)=>{let _=append_install_log(root,&entry.id,&format!("[Launcher] Errore: {e}"));}}
+    match &result {Ok(_)=>{let _=append_install_log(root,&entry.id,"[Launcher] MCP extension and server ready for registration");},Err(e)=>{let _=append_install_log(root,&entry.id,&format!("[Launcher] Error: {e}"));}}
     result.map(|spec| {
         let downloads = rx.try_iter().filter_map(|event| match event {
             Event::InstallerDownload(path) => Some(path),

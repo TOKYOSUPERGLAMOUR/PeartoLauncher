@@ -2,9 +2,7 @@
 name = "peartolauncher"
 version = "1.0.0"
 edition = "2024"
-authors = ["TOKYOSUPERGLAMOUR"]
-license = "MIT"
-description = "Native Windows launcher for local AI models, agents and creative tools."
+license = "Apache-2.0"
 
 [build-dependencies]
 find-msvc-tools = "0.1"

@@ -45,16 +45,16 @@ pub fn ensure_from(root: &Path, version: &str, source: &Path) -> io::Result<Path
         {
             return Ok(destination);
         }
-        return Err(io::Error::other("Runtime Node condiviso incompleto"));
+        return Err(io::Error::other("Incomplete shared Node.js runtime"));
     }
     if destination.exists() {
         return Err(io::Error::other(
-            "Cartella runtime Node condiviso non valida",
+            "Invalid shared Node.js runtime directory",
         ));
     }
     let parent = destination
         .parent()
-        .ok_or_else(|| io::Error::other("Percorso Node non valido"))?;
+        .ok_or_else(|| io::Error::other("Invalid Node.js path"))?;
     crate::storage::managed_dir(root, parent)?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -69,7 +69,7 @@ pub fn ensure_from(root: &Path, version: &str, source: &Path) -> io::Result<Path
     if !stage.join("node.exe").is_file() || !stage.join("node_modules/npm/bin/npm-cli.js").is_file()
     {
         let _ = fs::remove_dir_all(&stage);
-        return Err(io::Error::other("Runtime Node incompleto"));
+        return Err(io::Error::other("Incomplete Node.js runtime"));
     }
     match fs::rename(&stage, &destination) {
         Ok(()) => Ok(destination),

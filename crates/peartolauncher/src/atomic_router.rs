@@ -19,18 +19,18 @@ const MODELS: &[(&str, Option<&str>)] = &[
 ];
 
 pub fn apply_config(value: &mut Value, enabled: bool) -> Result<(), String> {
-    let root = value.as_object_mut().ok_or("Configurazione Atomic non valida")?;
+    let root = value.as_object_mut().ok_or("Invalid Atomic configuration")?;
     if !enabled && !root.contains_key("localModels") { return Ok(()); }
-    let local = root.entry("localModels").or_insert_with(|| json!({})).as_object_mut().ok_or("localModels non valido")?;
+    let local = root.entry("localModels").or_insert_with(|| json!({})).as_object_mut().ok_or("Invalid localModels")?;
     let managed = local.get("url").and_then(Value::as_str) == Some(ENDPOINT);
     if enabled {
         let mode = local.get("mode");
         let endpoint = local.get("url");
         if !matches!(mode, None | Some(Value::Null)) && mode.and_then(Value::as_str) != Some("external") {
-            return Err("Atomic usa un runtime personalizzato: il router non lo sostituisce".into());
+            return Err("Atomic already uses a custom runtime. Keep it or switch to a managed runtime to use the router.".into());
         }
         if !matches!(endpoint, None | Some(Value::Null)) && !managed && endpoint.and_then(Value::as_str) != Some(DEFAULT_ENDPOINT) {
-            return Err("Atomic usa un endpoint personalizzato: il router non lo sostituisce".into());
+            return Err("Atomic already uses a custom endpoint. Keep it or switch to a managed endpoint to use the router.".into());
         }
         local.insert("url".into(), json!(ENDPOINT));
         local.insert("mode".into(), json!("external"));
@@ -41,24 +41,24 @@ pub fn apply_config(value: &mut Value, enabled: bool) -> Result<(), String> {
 }
 
 pub(crate) fn engine(root: &Path, config: &Config) -> Result<PathBuf, String> {
-    let profile = config.profiles.get(ENGINE_ID).ok_or("Installa llama.cpp CUDA dal Catalogo")?;
+    let profile = config.profiles.get(ENGINE_ID).ok_or("Install llama.cpp CUDA from the Catalog")?;
     let executable = crate::workspace::resolve(root, &profile.program);
-    if !executable.file_name().is_some_and(|s| s.eq_ignore_ascii_case("llama-server.exe")) { return Err("Eseguibile llama.cpp non valido".into()); }
+    if !executable.file_name().is_some_and(|s| s.eq_ignore_ascii_case("llama-server.exe")) { return Err("Invalid llama.cpp executable".into()); }
     let base = root.join("Apps").join(ENGINE_ID).join("Versions");
-    let rel = executable.strip_prefix(&base).map_err(|_| "llama.cpp fuori dalle versioni gestite")?;
-    let revision = rel.components().next().ok_or("Versione llama.cpp assente")?;
+    let rel = executable.strip_prefix(&base).map_err(|_| "llama.cpp is outside the managed versions directory")?;
+    let revision = rel.components().next().ok_or("Missing llama.cpp version")?;
     // The old b12528 engine cannot load inkling2_loop. Require the current
     // managed build before exposing the catalog models to either agent.
-    let expected = crate::installer::revision(ENGINE_ID).ok_or("Versione llama.cpp non definita")?;
+    let expected = crate::installer::revision(ENGINE_ID).ok_or("llama.cpp version is undefined")?;
     if revision.as_os_str() != std::ffi::OsStr::new(expected) {
-        return Err(format!("Aggiorna llama.cpp dal Catalogo alla versione {expected} (supporto Inkling 2 Mini)."));
+        return Err(format!("Update llama.cpp to {expected} from the Catalog for Inkling 2 Mini support."));
     }
     let version = base.join(revision.as_os_str());
     let manifest = version.join("launcher-profile.json");
-    if !crate::skills::checked(root, &manifest)? || !crate::skills::checked(root, &executable)? { return Err("Installazione llama.cpp incompleta".into()); }
+    if !crate::skills::checked(root, &manifest)? || !crate::skills::checked(root, &executable)? { return Err("Incomplete llama.cpp installation".into()); }
     let installed = crate::installer::installed_profile(&version).map_err(|e| e.to_string())?;
     crate::installer::validate_install(root, &version, &installed).map_err(|e| e.to_string())?;
-    if !profile.managed || crate::workspace::resolve(root, &installed.program) != executable { return Err("Seleziona una versione gestita di llama.cpp".into()); }
+    if !profile.managed || crate::workspace::resolve(root, &installed.program) != executable { return Err("Select a managed llama.cpp version".into()); }
     Ok(executable)
 }
 
@@ -68,8 +68,8 @@ pub(crate) fn valid_gguf(root: &Path, path: &Path) -> bool {
         && fs::File::open(path).and_then(|mut f| f.read_exact(&mut magic)).is_ok() && &magic == b"GGUF"
 }
 fn ini_path(path: &Path) -> Result<String, String> {
-    let path = path.to_str().ok_or("Percorso modello non Unicode")?.replace('\\', "/");
-    if path.chars().any(|c| c.is_control() || matches!(c, '#' | ';' | '"' | '[' | ']')) { return Err("Percorso modello non supportato dal preset INI".into()); }
+    let path = path.to_str().ok_or("Model path must use Unicode")?.replace('\\', "/");
+    if path.chars().any(|c| c.is_control() || matches!(c, '#' | ';' | '"' | '[' | ']')) { return Err("The INI preset does not support the model path".into()); }
     Ok(path)
 }
 // Old 4K/8K settings automatically fall back to the agent-safe default.
@@ -121,7 +121,7 @@ pub(crate) fn preset(root: &Path, config: &Config) -> Result<(String, Vec<String
             output.push('\n'); aliases.push(alias);
         }
     }
-    if aliases.is_empty() { return Err("Scarica almeno un LLM compatibile dal Catalogo".into()); }
+    if aliases.is_empty() { return Err("Download at least one compatible LLM from the Catalog".into()); }
     if let Some(i) = aliases.iter().position(|a| a == &config.llm_default) { aliases.swap(0,i); }
     Ok((output, aliases))
 }
@@ -153,11 +153,11 @@ impl Router {
     pub fn start(root: &Path, config: &Config) -> Result<Self, String> {
         let exe = engine(root, config)?;
         let (preset, aliases) = preset(root, config)?;
-        let bridge = Server::http("127.0.0.1:18081").map_err(|_| "Porta Atomic 18081 già occupata o non disponibile")?;
+        let bridge = Server::http("127.0.0.1:18081").map_err(|_| "Atomic port 18081 is in use or unavailable")?;
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let mut random = [0u8; 32];
-        getrandom::fill(&mut random).map_err(|_| "Generazione chiave router non riuscita")?;
+        getrandom::fill(&mut random).map_err(|_| "Failed to generate the router key")?;
         let key = random.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join("");
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?.as_nanos();
         let folder = root.join("Temp").join(format!("atomic-router-{}-{stamp}", std::process::id()));
@@ -174,7 +174,7 @@ impl Router {
         let log = fs::OpenOptions::new().create(true).write(true).truncate(true).open(root.join("Logs/atomic-router.log")).map_err(|e| e.to_string())?;
         let short_root = crate::short_paths::ShortRoot::acquire(root);
         let launch = short_root.as_ref().map_or_else(|| exe.clone(), |paths| paths.path(&exe));
-        let runtime = launch.parent().ok_or("Runtime llama.cpp assente")?;
+        let runtime = launch.parent().ok_or("Missing llama.cpp runtime")?;
         let mut cmd = Command::new(&launch);
         cmd.current_dir(runtime)
             .envs(crate::workspace::app_environment(root, "atomic-agent").map_err(|e| e.to_string())?)
@@ -202,7 +202,7 @@ impl Router {
             while !ctx.stop.load(Ordering::Acquire) {
                 let request = match bridge.recv_timeout(Duration::from_millis(150)) { Ok(Some(r)) => r, Ok(None) => continue, Err(_) => break };
                 if ctx.stop.load(Ordering::Acquire) { break; }
-                if active.fetch_add(1, Ordering::AcqRel) >= 4 { active.fetch_sub(1, Ordering::AcqRel); error(request, 503, "Router occupato"); continue; }
+                if active.fetch_add(1, Ordering::AcqRel) >= 4 { active.fetch_sub(1, Ordering::AcqRel); error(request, 503, "Router is busy"); continue; }
                 let context = ctx.clone(); let count = active.clone();
                 let guard = Active(count);
                 let _ = std::thread::Builder::new().name("atomic-router-request".into()).spawn(move || { let _guard = guard; forward(request, &context); });
@@ -255,35 +255,35 @@ fn owns_listener(port: u16, pid: u32) -> bool {
 }
 fn forward(mut request: Request, ctx: &Context) {
     let raw = request.url();
-    if !raw.starts_with('/') || raw.starts_with("//") || raw.contains(['\\', '#']) { error(request, 404, "Rotta non disponibile"); return; }
+    if !raw.starts_with('/') || raw.starts_with("//") || raw.contains(['\\', '#']) { error(request, 404, "Route unavailable"); return; }
     let (path, query) = raw.split_once('?').unwrap_or((raw, ""));
-    if !allowed(request.method(), path) { error(request, 404, "Rotta non disponibile"); return; }
+    if !allowed(request.method(), path) { error(request, 404, "Route unavailable"); return; }
     let bearer = format!("Bearer {}", ctx.key);
     let auth = request.headers().iter().find(|h| h.field.equiv("Authorization")).map(|h| h.value.as_str()).unwrap_or("");
-    if path != "/health" && !equal(auth.as_bytes(), bearer.as_bytes()) { error(request, 401, "Autenticazione richiesta"); return; }
-    let mut url = match url::Url::parse(&format!("http://127.0.0.1:{}{path}", ctx.port)) { Ok(u) => u, Err(_) => { error(request, 400, "URL non valido"); return; } };
+    if path != "/health" && !equal(auth.as_bytes(), bearer.as_bytes()) { error(request, 401, "Authentication required"); return; }
+    let mut url = match url::Url::parse(&format!("http://127.0.0.1:{}{path}", ctx.port)) { Ok(u) => u, Err(_) => { error(request, 400, "Invalid URL"); return; } };
     let mut pairs = url::form_urlencoded::parse(query.as_bytes()).into_owned().collect::<Vec<_>>();
     let selected: Vec<_> = pairs.iter().filter(|(k, _)| k == "model").collect();
-    if selected.len() > 1 || selected.iter().any(|(_, m)| !ctx.aliases.contains(m)) { error(request, 400, "Modello non disponibile"); return; }
+    if selected.len() > 1 || selected.iter().any(|(_, m)| !ctx.aliases.contains(m)) { error(request, 400, "Model unavailable"); return; }
     if matches!(path, "/props" | "/slots") && selected.is_empty() { pairs.push(("model".into(), ctx.aliases[0].clone())); }
     if !pairs.is_empty() { url.query_pairs_mut().extend_pairs(pairs); }
     let post = request.method() == &Method::Post;
     let mut upstream = (if post { ctx.client.post(url) } else { ctx.client.get(url) }).bearer_auth(&ctx.key);
     if post {
-        let Some(size) = request.body_length().filter(|n| *n > 0 && *n <= MAX_BODY) else { error(request, 400, "Dimensione richiesta non valida"); return; };
+        let Some(size) = request.body_length().filter(|n| *n > 0 && *n <= MAX_BODY) else { error(request, 400, "Invalid request size"); return; };
         let mut bytes = Vec::new();
-        if request.as_reader().take(size as u64).read_to_end(&mut bytes).is_err() || bytes.len() != size { error(request, 400, "Richiesta incompleta"); return; }
-        let Ok(mut body) = serde_json::from_slice::<Value>(&bytes) else { error(request, 400, "JSON non valido"); return; };
-        if !apply_model(&mut body, &ctx.aliases) { error(request, 400, "Modello non disponibile"); return; }
+        if request.as_reader().take(size as u64).read_to_end(&mut bytes).is_err() || bytes.len() != size { error(request, 400, "Incomplete request"); return; }
+        let Ok(mut body) = serde_json::from_slice::<Value>(&bytes) else { error(request, 400, "Invalid JSON"); return; };
+        if !apply_model(&mut body, &ctx.aliases) { error(request, 400, "Model unavailable"); return; }
         upstream = upstream.header("Content-Type", "application/json").body(body.to_string());
     }
     // Avoid forwarding credentials to an unrelated listener, even on loopback.
     let deadline = Instant::now() + Duration::from_secs(12);
     while !ctx.stop.load(Ordering::Acquire) && !owns_listener(ctx.port, ctx.pid) {
-        if Instant::now() >= deadline { error(request, 503, "llama.cpp non pronto; consulta atomic-router.log"); return; }
+        if Instant::now() >= deadline { error(request, 503, "llama.cpp is still starting. See atomic-router.log."); return; }
         std::thread::sleep(Duration::from_millis(250));
     }
-    if ctx.stop.load(Ordering::Acquire) { error(request, 503, "Router arrestato"); return; }
+    if ctx.stop.load(Ordering::Acquire) { error(request, 503, "Router stopped"); return; }
     match upstream.send() {
         Ok(response) => {
             let status = StatusCode(response.status().as_u16());
@@ -292,7 +292,7 @@ fn forward(mut request: Request, ctx: &Context) {
             let len = response.content_length().and_then(|n| usize::try_from(n).ok());
             let _ = request.respond(Response::new(status, headers, response, len, None));
         }
-        Err(_) => error(request, 502, "Backend llama.cpp non raggiungibile"),
+        Err(_) => error(request, 502, "Could not reach the llama.cpp backend"),
     }
 }
 

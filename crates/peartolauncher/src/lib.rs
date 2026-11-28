@@ -79,6 +79,7 @@ pub struct Config {
     pub link_rea: bool,
     pub link_wiki: bool,
     pub link_remotion: bool,
+    pub link_higgsfield: bool,
     pub link_n8n: bool,
     pub link_comfy: bool,
     pub link_browser_use: bool,

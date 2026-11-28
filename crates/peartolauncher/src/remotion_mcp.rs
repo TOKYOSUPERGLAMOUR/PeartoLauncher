@@ -24,25 +24,25 @@ struct Project {
 
 fn project(root: &Path, config: &Config) -> Result<Project, String> {
     let profile = config.profiles.get(ID).filter(|p| p.managed)
-        .ok_or("Installa Remotion dal Catalogo")?;
+        .ok_or("Install Remotion from the Catalog")?;
     let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
     let versions = root.join("Apps/remotion/Versions").canonicalize().map_err(|e| e.to_string())?;
     let cwd = crate::workspace::resolve(root, &profile.cwd);
     let canonical_cwd = cwd.canonicalize().map_err(|e| e.to_string())?;
     if !versions.starts_with(&canonical_root) || canonical_cwd == versions || !canonical_cwd.starts_with(&versions) {
-        return Err("Progetto Remotion gestito non valido".into());
+        return Err("Invalid managed Remotion project".into());
     }
     let file = |relative: &str| -> Result<PathBuf, String> {
         let path = cwd.join(relative);
         let canonical = path.canonicalize().map_err(|e| e.to_string())?;
         if canonical.starts_with(&canonical_cwd) && path.is_file() { Ok(path) }
-        else { Err("File Remotion fuori dal progetto gestito".into()) }
+        else { Err("Remotion file is outside the managed project".into()) }
     };
     let cli = file(CLI)?;
     let entry = file("video.jsx")?;
     let node = crate::node_runtime::executable(root, crate::node_runtime::NODE24);
     if !node.is_file() || !crate::node_runtime::is_managed_path(root, &node) {
-        return Err("Node.js condiviso per Remotion non disponibile".into());
+        return Err("Shared Node.js runtime for Remotion is unavailable".into());
     }
     Ok(Project { cwd, node, cli, entry })
 }
@@ -76,7 +76,7 @@ fn valid_id(value: &str) -> bool {
 
 fn call(root: &Path, params: &Value) -> Result<Value, String> {
     let config = crate::storage::read_config(&root.join("Config/settings.json")).map_err(|e| e.to_string())?;
-    if !config.link_remotion { return Err("MCP Remotion spento nel Catalogo".into()); }
+    if !config.link_remotion { return Err("Remotion MCP is disabled in the Catalog".into()); }
     let project = project(root, &config)?;
     let name = params["name"].as_str().unwrap_or_default();
     let args = &params["arguments"];
@@ -86,16 +86,16 @@ fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "remotion_list_compositions" => None,
         "remotion_render" => {
             let composition = args["composition"].as_str().filter(|id| valid_id(id))
-                .ok_or("ID composizione non valido")?;
+                .ok_or("Invalid composition ID")?;
             let props = args.get("props").map(|value| {
-                if !value.is_object() { return Err("props deve essere un oggetto JSON"); }
+                if !value.is_object() { return Err("props must be a JSON object"); }
                 let serialized = value.to_string();
-                if serialized.len() > 48 * 1024 { return Err("props supera 48 KiB"); }
+                if serialized.len() > 48 * 1024 { return Err("props exceeds 48 KiB"); }
                 Ok(serialized)
             }).transpose()?;
             Some((composition, props))
         }
-        _ => return Err("Strumento Remotion sconosciuto".into()),
+        _ => return Err("Unknown Remotion tool".into()),
     };
     execute(root, &project, &output, render).map_err(|e| e.to_string())
 }
@@ -113,7 +113,7 @@ fn execute(root: &Path, project: &Project, output: &Path, render: Option<(&str, 
         let mut command = Command::new(&project.node);
         command.current_dir(&project.cwd)
             .env_clear().env("CI", "1").env("NO_COLOR", "1")
-            .env("SystemRoot", std::env::var_os("SystemRoot").ok_or_else(|| io::Error::other("SystemRoot assente"))?)
+            .env("SystemRoot", std::env::var_os("SystemRoot").ok_or_else(|| io::Error::other("SystemRoot is missing"))?)
             .env("PATH", crate::workspace::private_path(project.node.parent().map(Path::to_owned))?)
             .envs(crate::workspace::app_environment(root, ID)?)
             .stdin(Stdio::null()).stdout(File::create(&stdout)?).stderr(log)
@@ -149,14 +149,14 @@ fn execute(root: &Path, project: &Project, output: &Path, render: Option<(&str, 
         if result.is_err() {
             if let Ok(mut log) = OpenOptions::new().append(true).open(root.join("Logs").join(LOG))
                 && let Ok(file) = File::open(&stdout) { let _ = io::copy(&mut file.take(8192), &mut log); }
-            let message = if cancel.load(Ordering::Relaxed) { "Tempo massimo Remotion superato." }
-                else { "Comando Remotion non riuscito." };
-            return Err(io::Error::other(format!("{message} Consulta {LOG}.")));
+            let message = if cancel.load(Ordering::Relaxed) { "Remotion timed out." }
+                else { "Remotion command failed." };
+            return Err(io::Error::other(format!("{message} See {LOG}.")));
         }
         if let Some((id, _)) = render {
             crate::storage::managed_dir(root, output)?;
             if !temporary_video.metadata().is_ok_and(|m| m.len() > 0) {
-                return Err(io::Error::other("Remotion non ha prodotto il video"));
+                return Err(io::Error::other("Remotion did not produce a video"));
             }
             let video = output.join(format!("{id}-{stamp:x}.mp4"));
             fs::rename(temporary_video, &video)?;
@@ -180,7 +180,7 @@ pub fn run(root: &Path) -> io::Result<()> {
     loop {
         let mut line = String::new();
         if (&mut input).take(128 * 1024).read_line(&mut line)? == 0 { return Ok(()); }
-        if !line.ends_with('\n') { return Err(io::Error::other("Richiesta MCP non valida o troppo grande")); }
+        if !line.ends_with('\n') { return Err(io::Error::other("Invalid or oversized MCP request")); }
         let Ok(message) = serde_json::from_str::<Value>(&line) else { continue; };
         let Some(id) = message.get("id") else { continue; };
         let result = match message["method"].as_str() {

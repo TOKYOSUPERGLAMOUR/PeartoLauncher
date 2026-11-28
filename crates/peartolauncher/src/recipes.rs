@@ -40,7 +40,7 @@ pub(super) fn install(
         "pinokio" => recipe.pinokio(profile),
         "remotion" => recipe.remotion(profile),
         "rea" => recipe.rea(profile),
-        _ => Err("Ricetta sconosciuta".into()),
+        _ => Err("Unknown recipe".into()),
     }
 }
 
@@ -64,7 +64,7 @@ impl Recipe<'_> {
     }
 
     fn asset(&self) -> Result<PathBuf> {
-        let file = self.entry.files.first().ok_or("Pacchetto mancante")?;
+        let file = self.entry.files.first().ok_or("Missing package")?;
         fetch(self.root, self.entry, file, self.cancel, self.tx)
     }
 
@@ -119,7 +119,7 @@ impl Recipe<'_> {
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                     let meta = fs::symlink_metadata(&config)?;
                     if !meta.is_file() || meta.file_attributes() & 0x400 != 0 || fs::read_to_string(&config)? != settings {
-                        return Err("Configurazione Git privata di AI Toolkit non valida".into());
+                        return Err("Invalid private Git configuration for AI Toolkit".into());
                     }
                 }
                 Err(e) => return Err(e.into()),
@@ -136,7 +136,7 @@ impl Recipe<'_> {
     }
 
     fn system(&self, name: &str) -> Result<PathBuf> {
-        let root = std::env::var_os("SystemRoot").ok_or("SystemRoot assente")?;
+        let root = std::env::var_os("SystemRoot").ok_or("SystemRoot is missing")?;
         Ok(PathBuf::from(root).join("System32").join(name))
     }
 
@@ -183,7 +183,7 @@ impl Recipe<'_> {
     }
 
     fn torch_cuda(&self, uv: &Path, python: &Path) -> Result<()> {
-        self.phase("Installazione di PyTorch per NVIDIA");
+        self.phase("Installing PyTorch for NVIDIA");
         self.run(self.pip(uv, python)?.args([
             "--default-index",
             "https://download.pytorch.org/whl/cu128",
@@ -193,15 +193,15 @@ impl Recipe<'_> {
     }
 
     fn easy_comfy(&self, profile: &mut Profile) -> Result<(PathBuf, PathBuf)> {
-        self.phase("Preparazione di ComfyUI Easy Install");
+        self.phase("Preparing ComfyUI Easy Install");
         storage::unpack_zip(&self.asset()?, self.stage, self.cancel)?;
         let script = self.stage.join("ComfyUI-Easy-Install.bat");
         require(&script)?;
         let git = self.git()?;
-        self.phase("Verifica Git privato (core.longpaths)");
+        self.phase("Verifying private Git settings (core.longpaths)");
         self.run(self.command(&git, self.stage, &[git.parent().unwrap().to_owned()])?
             .args(["config", "--get", "core.longpaths"]))?;
-        self.phase("Installazione dipendenze ComfyUI Easy Install");
+        self.phase("Installing ComfyUI Easy Install dependencies");
         self.run(&mut self.batch(
             self.stage,
             "ComfyUI-Easy-Install.bat",
@@ -211,7 +211,7 @@ impl Recipe<'_> {
         let output = fs::read_to_string(self.log())?;
         if !output.lines().any(|line| line.trim_start().starts_with("##DONE|"))
             || output.lines().any(|line| line.trim_start().starts_with("##ERR|") || line.trim_start().starts_with("##FATAL|")) {
-            return Err("ComfyUI Easy Install non ha confermato il completamento".into());
+            return Err("ComfyUI Easy Install did not confirm completion".into());
         }
         let compact = self.stage.join(COMFY_COMPACT_DIR);
         fs::rename(self.stage.join(COMFY_LEGACY_DIR), &compact)?;
@@ -222,7 +222,7 @@ impl Recipe<'_> {
         let git = self.git()?;
         let git_path = [git.parent().unwrap().to_owned()];
         let cwd = self.stage.join("a");
-        self.phase("Download del sorgente di AI Toolkit");
+        self.phase("Downloading AI Toolkit source");
         self.run(self.command(&git, self.stage, &git_path)?.args([
             "-c", "core.longpaths=true",
             "clone",
@@ -231,18 +231,18 @@ impl Recipe<'_> {
             "https://github.com/ostris/ai-toolkit.git",
             "a",
         ]))?;
-        self.phase("Checkout della revisione AI Toolkit");
+        self.phase("Checking out the AI Toolkit revision");
         self.run(
             self.command(&git, &cwd, &git_path)?
                 .args(["-c", "core.longpaths=true", "checkout", "--detach", "d6a18ad"]),
         )?;
         self.run(self.command(&git, &cwd, &git_path)?.args(["config", "core.longpaths", "true"]))?;
         let (uv, python) = self.python()?;
-        let path = [uv.parent().ok_or("Runtime uv non valido")?.to_owned(), git_path[0].clone()];
-        self.phase("Preparazione dell’ambiente Python di AI Toolkit");
+        let path = [uv.parent().ok_or("Invalid uv runtime")?.to_owned(), git_path[0].clone()];
+        self.phase("Preparing the AI Toolkit Python environment");
         self.run(self.command(&uv, &cwd, &path)?
             .args(["--no-config", "venv", "--python"]).arg(&python).arg(".venv"))?;
-        self.phase("Installazione di AI Toolkit e delle sue dipendenze");
+        self.phase("Installing AI Toolkit and its dependencies");
         self.run(
             self.command(&python, &cwd, &path)?
                 .args(["-m", "manager", "install"]),
@@ -258,28 +258,28 @@ impl Recipe<'_> {
         let source = self.stage.join(format!("CLM-{}", self.entry.files[0].name));
         require(&source.join("pyproject.toml"))?;
         let (uv, python) = self.python()?;
-        self.phase("Installazione del servizio CLM originale");
+        self.phase("Installing the original CLM service");
         self.run(self.pip(&uv, &python)?.args(["--no-deps"]).arg(&source))?;
         // The upstream projection head stays in its original Python runtime.
         self.run(self.pip(&uv, &python)?.args([
             "numpy", "requests", "torch", "fastapi", "uvicorn", "pyarrow", "huggingface_hub",
         ]))?;
         self.run(self.command(&python, self.stage, &[])?.args(["-m", "clm.server", "--help"]))?;
-        self.phase("Preparazione del runtime encoder CLM");
-        let engine = peartolauncher::catalog().into_iter().find(|e| e.id == "llama-cpp-cuda-dflash2").ok_or("Manifest llama.cpp assente")?;
-        let archive = fetch(self.root, &engine, engine.files.first().ok_or("Archivio llama.cpp assente")?, self.cancel, self.tx)?;
+        self.phase("Preparing the CLM encoder runtime");
+        let engine = peartolauncher::catalog().into_iter().find(|e| e.id == "llama-cpp-cuda-dflash2").ok_or("Missing llama.cpp manifest")?;
+        let archive = fetch(self.root, &engine, engine.files.first().ok_or("Missing llama.cpp archive")?, self.cancel, self.tx)?;
         let folder = self.stage.join("Runtime/Encoder");
         storage::managed_dir(self.root, &folder)?;
         storage::unpack_zip(&archive, &folder, self.cancel)?;
-        let executable = crate::find_executable(&folder, |name| name == "llama-server.exe").ok_or("Encoder llama.cpp assente")?;
-        let bin = executable.parent().ok_or("Cartella encoder assente")?;
+        let executable = crate::find_executable(&folder, |name| name == "llama-server.exe").ok_or("Missing llama.cpp encoder")?;
+        let bin = executable.parent().ok_or("Missing encoder directory")?;
         install_cuda(self.root, &engine, bin, self.cancel, self.tx)?;
         self.run(self.command(&executable, bin, &[bin.to_owned()])?.arg("--version"))?;
-        self.phase("Download Qwen3-8B BF16 (16,4 GB)");
+        self.phase("Downloading Qwen3-8B BF16 (16.4 GB)");
         let mut model = self.entry.clone(); model.group = "Modelli".into();
         fetch(self.root, &model, &Resource { name: crate::clm_runtime::MODEL_RELATIVE.into(), url: crate::clm_runtime::MODEL_URL.into(), sha256: crate::clm_runtime::MODEL_SHA.into(), bytes: 0 }, self.cancel, self.tx)?;
         for (name, path) in [("clm-python.txt", &python), ("clm-encoder.txt", &executable)] {
-            fs::write(self.stage.join(name), path.strip_prefix(self.stage)?.to_str().ok_or("Percorso runtime CLM non valido")?)?;
+            fs::write(self.stage.join(name), path.strip_prefix(self.stage)?.to_str().ok_or("Invalid CLM runtime path")?)?;
         }
         // The same native Rust executable supports a private headless supervisor mode.
         let launcher = self.stage.join("clm-service.exe");
@@ -315,7 +315,7 @@ impl Recipe<'_> {
         )?;
         // imageio-ffmpeg is an upstream dependency. Copy its packaged executable
         // during installation, not via a proprietary Python launcher at runtime.
-        let binaries = python.parent().ok_or("Runtime Python non valido")?
+        let binaries = python.parent().ok_or("Invalid Python runtime")?
             .join("Lib/site-packages/imageio_ffmpeg/binaries");
         let ffmpeg = bundled_ffmpeg(&binaries)?;
         let bin = cwd.join("bin");
@@ -341,7 +341,7 @@ impl Recipe<'_> {
         let (node, npm) = install_node(self.root, self.stage, self.entry, self.cancel, self.tx)?;
         let deps = self.stage.join("b");
         fs::create_dir_all(&deps)?;
-        self.phase("Download delle dipendenze Viser e SOMA-X");
+        self.phase("Downloading Viser and SOMA-X dependencies");
         let archive = self.download("kimodo-viser-7c82ad8.zip",
             "https://codeload.github.com/nv-tlabs/kimodo-viser/zip/7c82ad8f8640bad9dff8ded5c5eee908eeb08f11",
             "ac74c6ed35678b78021d79872bcce7bfe9e3d8d33dec1d643bd9deae8b1f56e0")?;
@@ -359,44 +359,44 @@ impl Recipe<'_> {
         require(&soma.join("pyproject.toml"))?;
         let client = viser.join("src/viser/client");
         let path = [node.parent().unwrap().to_owned(), git.parent().unwrap().to_owned()];
-        self.phase("Compilazione interfaccia Viser");
+        self.phase("Compiling the Viser interface");
         self.run(self.command(&node, &client, &path)?.arg(&npm)
             .args(["ci", "--legacy-peer-deps", "--include=optional", "--ignore-scripts", "--no-audit", "--no-fund"]))?;
         // npm ci skips lifecycle scripts intentionally. The locked platform
         // package provides the executable without running those scripts.
         let esbuild = viser_esbuild(&client);
         append_install_log(self.root, &self.entry.id, &format!(
-            "[Launcher] Percorso esbuild ({} caratteri UTF-16): {}",
+            "[Launcher] esbuild path ({} UTF-16 code units): {}",
             esbuild.to_string_lossy().encode_utf16().count(), esbuild.display()
         ))?;
         if !esbuild.is_file() {
-            return Err(format!("Viser: binario esbuild assente dopo npm ci: {}. Verificare il log npm e l'antivirus.", esbuild.display()).into());
+            return Err(format!("Viser: esbuild binary missing after npm ci: {}. Check the npm log and antivirus.", esbuild.display()).into());
         }
-        self.phase("Verifica binario esbuild Windows x64");
+        self.phase("Verifying the Windows x64 esbuild binary");
         self.run(self.command(&esbuild, &client, &path)?.arg("--version"))?;
         self.run(self.command(&node, &client, &path)?
             .env("ESBUILD_BINARY_PATH", &esbuild)
             .arg("node_modules/vite/bin/vite.js")
             .args(["build", "--base", "./", "--outDir", "build"]))?;
         require(&client.join("build/index.html"))?;
-        self.phase("Installazione PyTorch per Kimodo");
+        self.phase("Installing PyTorch for Kimodo");
         self.run(self.pip(&uv, &python)?.args(["--index-url", "https://download.pytorch.org/whl/cu128", "torch==2.9.1"]))?;
-        self.phase("Installazione delle dipendenze Kimodo da sorgenti locali");
+        self.phase("Installing Kimodo dependencies from local sources");
         self.run(self.pip(&uv, &python)?
             .env("PATH", workspace::private_path(path.iter().cloned())?)
             .env("SKIP_MOTION_CORRECTION_IN_SETUP", "1")
             .args(["torch==2.9.1", "peft==0.22.0"])
             .arg(&source).arg(&viser).arg(&soma))?;
-        let packages = python.parent().ok_or("Runtime Python non valido")?.join("Lib/site-packages");
+        let packages = python.parent().ok_or("Invalid Python runtime")?.join("Lib/site-packages");
         require(&packages.join("kimodo/demo/__main__.py"))?;
         require(&packages.join("viser/client/build/index.html"))?;
         // The original compiler-free package disabled the optional postprocessor.
         let ui = packages.join("kimodo/demo/ui.py");
         let content = fs::read_to_string(&ui)?;
         let marker = "initial_value=INIT_POSTPROCESSING,";
-        if content.matches(marker).count() != 1 { return Err("Controllo post-elaborazione Kimodo non riconosciuto".into()); }
+        if content.matches(marker).count() != 1 { return Err("Unrecognized Kimodo post-processing check".into()); }
         fs::write(&ui, content.replace(marker, "initial_value=False,\n                    disabled=True,"))?;
-        self.phase("Verifica import e avvio del modulo Kimodo");
+        self.phase("Verifying Kimodo module import and startup");
         self.run(self.command(&python, self.stage, &path)?.args(["-B", "-m", "kimodo.demo", "--help"]))?;
         fs::remove_dir_all(&deps)?;
         profile.args = "-u -m kimodo.demo".into();
@@ -408,15 +408,15 @@ impl Recipe<'_> {
         let comfy = peartolauncher::catalog()
             .into_iter()
             .find(|entry| entry.id == "comfyui-portable")
-            .ok_or("Manifest ComfyUI Portable mancante")?;
+            .ok_or("Missing ComfyUI Portable manifest")?;
         let archive = fetch(
             self.root,
             &comfy,
-            comfy.files.first().ok_or("Archivio ComfyUI mancante")?,
+            comfy.files.first().ok_or("Missing ComfyUI archive")?,
             self.cancel,
             self.tx,
         )?;
-        self.phase("Estrazione di ComfyUI per MiniMax H3");
+        self.phase("Extracting ComfyUI for MiniMax H3");
         self.extract_tar(&archive, self.stage)?;
         let cwd = self.stage.join("ComfyUI_windows_portable");
         let app = cwd.join("ComfyUI");
@@ -425,7 +425,7 @@ impl Recipe<'_> {
         let script = script.replace("\r\n", "\n");
         let marker = "goto :fim\n\n\nrem ======================= SUB-ROTINAS";
         if !script.contains(marker) {
-            return Err("Versione inattesa dello script MiniMax H3".into());
+            return Err("Unexpected MiniMax H3 script version".into());
         }
         let script = script.replacen(
             marker,
@@ -445,7 +445,7 @@ impl Recipe<'_> {
         let git = self.git()?;
         let models = self.root.join("Models/ComfyUI");
         storage::managed_dir(self.root, &models)?;
-        self.phase("Installazione dei nodi e download dei modelli MiniMax H3");
+        self.phase("Installing nodes and downloading MiniMax H3 models");
         self.run(
             self.batch(
                 &app,
@@ -472,10 +472,10 @@ impl Recipe<'_> {
         // Official standalone Pinokiod web backend, not the Electron desktop app.
         let (node, npm) = install_node(self.root, self.stage, self.entry, self.cancel, self.tx)?;
         fs::write(self.stage.join("package.json"), br#"{"private":true,"dependencies":{"pinokiod":"8.3.7"}}"#)?;
-        self.phase("Verifica Node.js 22 x64 (ABI 127)");
+        self.phase("Verifying Node.js 22 x64 (ABI 127)");
         self.run(self.command(&node, self.stage, &[node.parent().unwrap().to_owned()])?
-            .args(["-e", "if(process.platform !== 'win32' || process.arch !== 'x64' || process.versions.modules !== '127') throw new Error('ABI Node.js Pinokio non compatibile'); console.log(process.version, process.arch, process.versions.modules)"]))?;
-        self.phase("Installazione backend web Pinokiod 8.3.7");
+            .args(["-e", "if(process.platform !== 'win32' || process.arch !== 'x64' || process.versions.modules !== '127') throw new Error('Incompatible Pinokio Node.js ABI'); console.log(process.version, process.arch, process.versions.modules)"]))?;
+        self.phase("Installing the Pinokiod 8.3.7 web backend");
         self.run(self.command(&node, self.stage, &[node.parent().unwrap().to_owned()])?
             // package.json already pins Pinokiod. Do not rewrite it or the
             // lockfile: npm 10's Arborist saveIdealTree can fail on edge.spec.
@@ -487,14 +487,14 @@ impl Recipe<'_> {
         let backend = self.stage.join("node_modules/pinokiod");
         let manifest: serde_json::Value = serde_json::from_slice(&fs::read(backend.join("package.json"))?)?;
         if manifest["name"].as_str() != Some("pinokiod") || manifest["version"].as_str() != Some("8.3.7") {
-            return Err("Versione Pinokiod inattesa".into());
+            return Err("Unexpected Pinokiod version".into());
         }
         require(&backend.join("script/index.js"))?;
         // Resolve from the backend itself, including nested npm dependencies.
         // A successful npm exit alone does not prove the native module loads.
-        self.phase("Verifica caricamento modulo nativo node-pty");
+        self.phase("Verifying that the native node-pty module loads");
         self.run(self.command(&node, &backend, &[node.parent().unwrap().to_owned()])?
-            .args(["-e", "const pty = require('@homebridge/node-pty-prebuilt-multiarch'); if(typeof pty.spawn !== 'function') throw new Error('Modulo node-pty incompleto'); console.log('node-pty OK')"]))?;
+            .args(["-e", "const pty = require('@homebridge/node-pty-prebuilt-multiarch'); if(typeof pty.spawn !== 'function') throw new Error('Incomplete node-pty module'); console.log('node-pty OK')"]))?;
         workspace::restrict_pinokio(self.root, self.stage)?;
         profile.args = "node_modules/pinokiod/script/index.js".into();
         profile.endpoint = "http://127.0.0.1:42000".into();
@@ -504,7 +504,7 @@ impl Recipe<'_> {
     fn remotion(&self, profile: &mut Profile) -> Result<(PathBuf, PathBuf)> {
         let (node, npm) = install_node(self.root, self.stage, self.entry, self.cancel, self.tx)?;
         fs::write(self.stage.join("package.json"), br#"{"private":true,"dependencies":{"@remotion/cli":"4.0.545","remotion":"4.0.545","react":"19.2.0","react-dom":"19.2.0"}}"#)?;
-        self.phase("Installazione di Remotion Studio");
+        self.phase("Installing Remotion Studio");
         self.run(
             self.command(&node, self.stage, &[node.parent().unwrap().to_owned()])?
                 .arg(npm)
@@ -553,7 +553,7 @@ fn viser_esbuild(client: &Path) -> PathBuf {
 
 fn require(path: &Path) -> Result<()> {
     if !path.is_file() {
-        return Err(format!("File atteso assente: {}", path.display()).into());
+        return Err(format!("Expected file is missing: {}", path.display()).into());
     }
     Ok(())
 }
@@ -581,7 +581,7 @@ fn bundled_ffmpeg(dir: &Path) -> Result<PathBuf> {
         }
     }
     if candidates.len() != 1 {
-        return Err("Pacchetto FFmpeg Windows assente o ambiguo".into());
+        return Err("FFmpeg Windows package is missing or ambiguous".into());
     }
     Ok(candidates.remove(0))
 }

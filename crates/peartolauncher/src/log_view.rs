@@ -37,28 +37,39 @@ pub fn archived_install_id(name: &str) -> Option<&str> {
 }
 
 pub fn installation_succeeded(tail: &str) -> bool {
+    // Retain recognition of installation logs written by earlier versions.
+    let resource = |line: &str| {
+        line.starts_with("[Launcher] Resource:") || line.starts_with("[Launcher] Risorsa:")
+    };
+    let transferred = |line: &str| matches!(line,
+        "[Launcher] Transfer complete" | "[Launcher] File already cached"
+        | "[Launcher] Trasferimento completato" | "[Launcher] File già disponibile nella cache"
+    );
     // Dependency downloads can have a separate log without an installer result.
     let lines: Vec<_> = tail.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
-    if lines.first().is_some_and(|line| line.starts_with("[Launcher] Risorsa:"))
-        && lines.last().is_some_and(|line| matches!(*line,
-            "[Launcher] Trasferimento completato" | "[Launcher] File già disponibile nella cache"))
-        && lines.iter().all(|line| line.starts_with("[Launcher] Risorsa:")
-            || matches!(*line, "[Launcher] Trasferimento completato" | "[Launcher] File già disponibile nella cache"))
+    if lines.first().is_some_and(|line| resource(line))
+        && lines.last().is_some_and(|line| transferred(line))
+        && lines.iter().all(|line| resource(line) || transferred(line))
     {
         return true;
     }
-    for line in tail.lines().rev().map(str::trim) {
-        if matches!(line, "[Launcher] Installato" | "[Launcher] Installazione completata"
-            | "Aggiornamento skill completato")
-        {
+    const ATTEMPT_START_OR_ERROR: &[&str] = &[
+        "[Launcher] ERROR:", "[Launcher] Error:", "Error:", "[Launcher] Installing:",
+        "Official source:", "[Launcher] Automatic Blender MCP setup",
+        "[Launcher] ERRORE:", "[Launcher] Errore:", "Errore:", "[Launcher] Installazione:",
+        "Fonte ufficiale:", "[Launcher] Configurazione automatica Blender MCP",
+    ];
+    for line in lines.into_iter().rev() {
+        if matches!(line,
+            "[Launcher] Installed" | "[Launcher] Installation complete" | "Skill update complete"
+            | "[Launcher] Installato" | "[Launcher] Installazione completata" | "Aggiornamento skill completato"
+        ) {
             return true;
         }
-        if line.starts_with("[Launcher] ERRORE:") || line.starts_with("[Launcher] Errore:")
-            || line.starts_with("Errore:") || line.starts_with("[Launcher] Installazione:")
-            || line == "[Launcher] Versione preparata. Registrazione del profilo non riuscita."
-            || line.starts_with("Fonte ufficiale:")
-            || line.starts_with("[Launcher] Configurazione automatica Blender MCP")
-        {
+        if matches!(line,
+            "[Launcher] Version prepared. Failed to register the profile."
+            | "[Launcher] Versione preparata. Registrazione del profilo non riuscita."
+        ) || ATTEMPT_START_OR_ERROR.iter().any(|prefix| line.starts_with(prefix)) {
             return false;
         }
     }
@@ -68,19 +79,25 @@ pub fn installation_succeeded(tail: &str) -> bool {
 #[cfg(test)]
 #[test]
 fn hides_successful_install_logs_and_keeps_failed_or_unfinished_attempts() {
-    let success = "[Launcher] Installato\r\n";
     assert!(is_install_log("pinokio-install.log"));
     assert!(is_install_log("pinokio-install-123.log"));
     assert_eq!(archived_install_id("pinokio-install-123.log"), Some("pinokio"));
     assert!(!is_install_log("pinokio.log"));
+
+    let success = "[Launcher] Installed\r\n";
     assert!(installation_succeeded(success));
-    assert!(installation_succeeded("[Launcher] ERRORE: download\nAggiornamento skill completato"));
-    assert!(!installation_succeeded(&format!("{success}[Launcher] ERRORE: registrazione")));
-    assert!(!installation_succeeded(&format!("{success}[Launcher] Installazione: Pinokio")));
-    let transfer = "[Launcher] Risorsa: model.gguf\n[Launcher] Trasferimento completato";
+    assert!(installation_succeeded("[Launcher] ERROR: download\nSkill update complete"));
+    assert!(!installation_succeeded(&format!("{success}[Launcher] ERROR: registration")));
+    assert!(!installation_succeeded(&format!("{success}[Launcher] Installing: Pinokio")));
+    let transfer = "[Launcher] Resource: model.gguf\n[Launcher] Transfer complete";
     assert!(installation_succeeded(transfer));
-    assert!(!installation_succeeded(&format!("{transfer}\n[Launcher] Risorsa: next.gguf")));
+    assert!(!installation_succeeded(&format!("{transfer}\n[Launcher] Resource: next.gguf")));
+
+    assert!(installation_succeeded("[Launcher] Installato"));
+    assert!(installation_succeeded("[Launcher] Risorsa: model.gguf\n[Launcher] Trasferimento completato"));
+    assert!(!installation_succeeded(&format!("{success}[Launcher] ERRORE: registrazione")));
 }
+
 
 pub fn source_width(width: i32) -> i32 { (width / 4).clamp(180, 270) }
 

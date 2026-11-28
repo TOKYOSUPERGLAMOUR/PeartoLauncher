@@ -39,7 +39,7 @@ fn release(agent: Agent) -> Result<Release, String> {
             .and_then(|r| r.error_for_status())
             .map_err(|err| err.to_string())?;
         if !response.status().is_success() {
-            return Err(format!("Risposta del provider HTTP {}", response.status()));
+            return Err(format!("Provider returned HTTP {}", response.status()));
         }
         let mut body = String::new();
         response
@@ -47,7 +47,7 @@ fn release(agent: Agent) -> Result<Release, String> {
             .read_to_string(&mut body)
             .map_err(|err| err.to_string())?;
         if body.len() as u64 > limit {
-            return Err("Metadati del provider troppo grandi.".into());
+            return Err("Provider metadata is too large.".into());
         }
         Ok(body)
     };
@@ -58,7 +58,7 @@ fn release(agent: Agent) -> Result<Release, String> {
             .split('.')
             .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
     {
-        return Err("Versione del client non valida.".into());
+        return Err("Invalid client version.".into());
     }
     let metadata = get(
         &format!("{REGISTRY}/{}/{version}", package.replace('/', "%2F")),
@@ -71,17 +71,17 @@ fn release(agent: Agent) -> Result<Release, String> {
 fn release_from_metadata(info: &Value, package: &str, version: &str) -> Result<Release, String> {
     let (_, name) = package
         .split_once('/')
-        .ok_or("Nome del pacchetto non valido.")?;
+        .ok_or("Invalid package name.")?;
     let url = format!("{REGISTRY}/{package}/-/{name}-{version}.tgz");
     if info["name"] != package || info["version"] != version || info["dist"]["tarball"] != url {
-        return Err("Il pacchetto pubblicato non corrisponde alla richiesta.".into());
+        return Err("The published package does not match the request.".into());
     }
     let integrity = info["dist"]["integrity"]
         .as_str()
         .and_then(|s| s.strip_prefix("sha512-"))
         .and_then(|value| STANDARD.decode(value).ok())
         .filter(|digest| digest.len() == 64)
-        .ok_or("SHA-512 del pacchetto assente o non valido.")?;
+        .ok_or("The package SHA-512 is missing or invalid.")?;
     Ok(Release { url, integrity })
 }
 
@@ -98,7 +98,7 @@ fn extract_client(agent: Agent, archive: &Path, target: &Path) -> Result<(), Str
             _ => continue,
         };
         if !entry.header().entry_type().is_file() {
-            return Err("Il client nel pacchetto non è un file.".into());
+            return Err("The client in the package is not a file.".into());
         }
         let mut reader: Box<dyn Read> = if compressed {
             Box::new(brotli::Decompressor::new(entry, 64 * 1024))
@@ -110,7 +110,7 @@ fn extract_client(agent: Agent, archive: &Path, target: &Path) -> Result<(), Str
             .read_exact(&mut header)
             .map_err(|err| err.to_string())?;
         if header != *b"MZ" {
-            return Err("Il pacchetto non contiene un eseguibile Windows.".into());
+            return Err("The package does not contain a Windows executable.".into());
         }
         let mut output = OpenOptions::new()
             .create_new(true)
@@ -123,14 +123,14 @@ fn extract_client(agent: Agent, archive: &Path, target: &Path) -> Result<(), Str
         )
         .and_then(|size| {
             if size > MAX_PROGRAM_BYTES {
-                return Err(io::Error::other("Eseguibile troppo grande."));
+                return Err(io::Error::other("The executable is too large."));
             }
             output.sync_all()
         })
         .map_err(|err| err.to_string())?;
         return Ok(());
     }
-    Err("Eseguibile Windows assente dal pacchetto.".into())
+    Err("The Windows executable is missing from the package.".into())
 }
 
 pub fn install(root: &Path, agent: Agent) -> Result<PathBuf, String> {
@@ -174,14 +174,14 @@ pub fn install(root: &Path, agent: Agent) -> Result<PathBuf, String> {
             digest.update(&buffer[..count]);
         }
         if digest.finalize().as_slice() != release.integrity {
-            return Err("Verifica SHA-512 del pacchetto non riuscita.".into());
+            return Err("Package SHA-512 verification failed.".into());
         }
         let staged_program = stage.join(agent.program());
         extract_client(agent, &bundle, &staged_program)?;
         storage::managed_dir(root, destination.parent().unwrap()).map_err(|err| err.to_string())?;
         if crate::skills::checked(root, &destination)? {
             return Err(
-                "La destinazione del client è stata modificata durante l’installazione.".into(),
+                "The client destination changed during installation.".into(),
             );
         }
         fs::rename(staged_program, &destination).map_err(|err| err.to_string())?;
@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Scarica i due client ufficiali e verifica l'avvio senza autenticazione"]
+    #[ignore = "Downloads both official clients and verifies that they launch without authentication"]
     fn official_clients_install_and_start() {
         use std::os::windows::process::CommandExt;
         let (tmp_tx, tmp_rx) = mpsc::channel();
@@ -238,7 +238,7 @@ mod tests {
                         fs::create_dir(&root).map_err(|err| err.to_string())?;
                         let path = install(&root, agent)?;
                         if install(&root, agent)? != path {
-                            return Err("Il client installato non è stato riusato.".into());
+                            return Err("The installed client was not reused.".into());
                         }
                         let output = std::process::Command::new(path)
                             .arg("--version")

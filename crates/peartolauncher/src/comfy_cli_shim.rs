@@ -2,9 +2,9 @@ use std::{io, process::Command};
 
 fn run() -> io::Result<i32> {
     let exe = std::env::current_exe()?;
-    let home = exe.parent().ok_or_else(|| io::Error::other("Runtime Comfy CLI assente"))?;
+    let home = exe.parent().ok_or_else(|| io::Error::other("Missing Comfy CLI runtime"))?;
     let workspace = std::env::var_os("PEARTO_COMFY_WORKSPACE")
-        .ok_or_else(|| io::Error::other("Workspace ComfyUI assente"))?;
+        .ok_or_else(|| io::Error::other("Missing ComfyUI workspace"))?;
     let status = Command::new(home.join("p/python.exe"))
         .args(["-I", "-X", "utf8", "-c", "from comfy_cli.__main__ import main; main()",
             "--workspace"]).arg(workspace)

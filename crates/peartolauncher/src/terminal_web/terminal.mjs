@@ -12,7 +12,7 @@ const encoder=new TextEncoder();
 const headers={'Content-Type':'application/octet-stream','X-Atomic-Terminal':'1'};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const show=message=>{status.hidden=!message;status.textContent=message||'';};
-function fail(error){if(!active)return;active=false;pending.length=0;clearTimeout(resizeTimer);show('Terminale disconnesso: '+error.message+' — chiudi e riapri la scheda.');}
+function fail(error){if(!active)return;active=false;pending.length=0;clearTimeout(resizeTimer);show('Terminal disconnected: '+error.message+'. Close and reopen the tab.');}
 // Batch adjacent VT input without dropping or reordering mouse/key events.
 // Keep resize commands as barriers; only replace consecutive unsent resizes.
 function enqueue(path,body){

@@ -84,10 +84,10 @@ pub fn migrate_comfy_outputs(root: &Path) -> io::Result<()> {
         };
         managed_dir(root, &parent)?;
         if !meta.is_dir() || meta.file_attributes() & 0x400 != 0 {
-            return Err(io::Error::other("Cartella output precedente non valida"));
+            return Err(io::Error::other("Invalid previous output directory"));
         }
         let target = app_output_dir(root,id);
-        let state = target.parent().ok_or_else(|| io::Error::other("Percorso output non valido"))?;
+        let state = target.parent().ok_or_else(|| io::Error::other("Invalid output path"))?;
         managed_dir(root,state)?;
         let occupied = match fs::symlink_metadata(&target) {
             Ok(_) => true,
@@ -188,7 +188,7 @@ pub fn seed_artwork(root: &Path) -> io::Result<usize> {
         let dest = artwork.join(filename);
         if fs::symlink_metadata(&dest).is_ok() {
             if !regular_art_file(&dest)? {
-                return Err(io::Error::other(format!("Asset non valido: {}", dest.display())));
+                return Err(io::Error::other(format!("Invalid asset: {}", dest.display())));
             }
             continue;
         }
@@ -245,7 +245,7 @@ fn checked_dir(root: &Path, path: &Path, create: bool) -> io::Result<()> {
         match part {
             std::path::Component::CurDir => {}
             std::path::Component::Normal(name) => current.push(name),
-            _ => return Err(io::Error::other("Percorso esterno a Data")),
+            _ => return Err(io::Error::other("Path is outside Data")),
         }
         if create && !current.exists() {
             match fs::create_dir(&current) {
@@ -257,7 +257,7 @@ fn checked_dir(root: &Path, path: &Path, create: bool) -> io::Result<()> {
         let metadata = fs::symlink_metadata(&current)?;
         if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
             return Err(io::Error::other(format!(
-                "Directory gestita non valida: {}",
+                "Invalid managed directory: {}",
                 current.display()
             )));
         }
@@ -303,13 +303,13 @@ pub fn import_workflows(root: &Path, bundle: &Path) -> Result<usize> {
         };
         if let Ok(entry) = zip.by_name(&member) {
             if entry.size() > 2_000_000 {
-                return Err("Workflow troppo grande".into());
+                return Err("Workflow is too large".into());
             }
             let mut bytes = Vec::new();
             entry.take(2_000_001).read_to_end(&mut bytes)?;
             let graph: serde_json::Value = serde_json::from_slice(&bytes)?;
             if !graph.get("nodes").is_some_and(|nodes| nodes.is_array()) {
-                return Err(format!("Workflow non valido: {name}").into());
+                return Err(format!("Invalid workflow: {name}").into());
             }
             let target = dest.join(name);
             let pending = target.with_extension("tmp");
@@ -319,7 +319,7 @@ pub fn import_workflows(root: &Path, bundle: &Path) -> Result<usize> {
         }
     }
     if imported == 0 {
-        return Err("Nessun workflow riconosciuto nello ZIP".into());
+        return Err("No recognized workflow in the ZIP archive".into());
     }
     Ok(imported)
 }
@@ -357,16 +357,16 @@ pub fn remove_installer_download(root: &Path, path: &Path) -> io::Result<()> {
     if relative.components().count() < 2
         || !relative.components().all(|part| matches!(part, std::path::Component::Normal(_)))
     {
-        return Err(io::Error::other("Percorso di download non valido"));
+        return Err(io::Error::other("Invalid download path"));
     }
-    let parent = path.parent().ok_or_else(|| io::Error::other("Cartella di download mancante"))?;
+    let parent = path.parent().ok_or_else(|| io::Error::other("Missing download directory"))?;
     let metadata = match checked_dir(root, parent, false).and_then(|()| fs::symlink_metadata(path)) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
     if !metadata.is_file() || metadata.file_attributes() & 0x400 != 0 {
-        return Err(io::Error::other("Il download non è un file gestito"));
+        return Err(io::Error::other("The download is not a managed file"));
     }
     fs::remove_file(path)
 }
@@ -410,7 +410,7 @@ pub fn start(job: Download) -> mpsc::Receiver<Event> {
             .map_err(|e| e.to_string());
         let _ = tx.send(Event::Done(result));
     }) {
-        let _ = failure_tx.send(Event::Done(Err(format!("Impossibile avviare il download: {error}"))));
+        let _ = failure_tx.send(Event::Done(Err(format!("Could not start the download: {error}"))));
     }
     rx
 }
@@ -421,11 +421,11 @@ pub(crate) fn transfer(job: &Download, tx: &mpsc::Sender<Event>) -> Result<()> {
 
 pub(crate) fn transfer_with_timeout(job: &Download, tx: &mpsc::Sender<Event>, timeout: Duration) -> Result<()> {
     if job.cancel.load(Ordering::Relaxed) {
-        return Err("Operazione annullata".into());
+        return Err("Operation canceled".into());
     }
     let url = web_url(&job.url)
         .filter(|url| url.scheme() == "https")
-        .ok_or("Fonte HTTPS non valida")?;
+        .ok_or("Invalid HTTPS source")?;
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(10))
         // The blocking client applies this to reads, including connect and response headers.
@@ -433,7 +433,7 @@ pub(crate) fn transfer_with_timeout(job: &Download, tx: &mpsc::Sender<Event>, ti
         .user_agent(concat!("PeartoLauncher/", env!("CARGO_PKG_VERSION")))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" || attempt.previous().len() >= 10 {
-                attempt.error("Redirect di download non valido")
+                attempt.error("Invalid download redirect")
             } else {
                 attempt.follow()
             }
@@ -448,12 +448,12 @@ fn transfer_with_client(
     client: &Client,
     url: url::Url,
 ) -> Result<()> {
-    let parent = job.path.parent().ok_or("Destinazione non valida")?;
+    let parent = job.path.parent().ok_or("Invalid destination")?;
     managed_dir(&job.root, parent)?;
     let name = job
         .path
         .file_name()
-        .ok_or("Nome file non valido")?
+        .ok_or("Invalid file name")?
         .to_string_lossy();
     let partial = parent.join(format!(".{name}.part"));
     let metadata = parent.join(format!(".{name}.resume.json"));
@@ -512,7 +512,7 @@ fn transfer_with_client(
         response = client.get(url).send()?;
     }
     if resumed_total.is_none() && response.status() != 200 {
-        return Err(format!("Il server ha risposto con HTTP {}", response.status()).into());
+        return Err(format!("The server returned HTTP {}", response.status()).into());
     }
     let mut count = resumed_total.map(|_| available).unwrap_or_default();
     let total = resumed_total.or_else(|| response.content_length());
@@ -529,7 +529,7 @@ fn transfer_with_client(
         } != 0
             && free < total.saturating_sub(count)
         {
-            return Err("Spazio insufficiente per completare il download".into());
+            return Err("Insufficient space to complete the download".into());
         }
     }
     let mut file = OpenOptions::new()
@@ -569,12 +569,12 @@ fn transfer_with_client(
         }
     }
     if job.cancel.load(Ordering::Relaxed) {
-        return Err("Annullato. Puoi riavviare il trasferimento.".into());
+        return Err("Canceled. You can restart the transfer.".into());
     }
     let _ = tx.send(Event::Progress(count, total));
     let _ = tx.send(Event::Phase("Verifica"));
     if count == 0 || total.is_some_and(|n| count != n) {
-        return Err("Dimensione del file incompleta".into());
+        return Err("File size is incomplete".into());
     }
     file.sync_all()?;
     drop(file);
@@ -582,7 +582,7 @@ fn transfer_with_client(
         if !hash_file(&partial)?.eq_ignore_ascii_case(&job.sha256) {
             fs::remove_file(&partial)?;
             let _ = fs::remove_file(&metadata);
-            return Err("Verifica SHA-256 non riuscita".into());
+            return Err("SHA-256 verification failed".into());
         }
     }
     fs::rename(partial, &job.path)?;
@@ -594,10 +594,10 @@ pub fn prepare(root: &Path, id: &str, file: &Path) -> Result<PathBuf> {
     let name = file
         .file_name()
         .and_then(|v| v.to_str())
-        .ok_or("Nome pacchetto non valido")?;
+        .ok_or("Invalid package name")?;
     let home = root
         .join("Apps")
-        .join(safe_relative(id).ok_or("ID pacchetto non valido")?);
+        .join(safe_relative(id).ok_or("Invalid package ID")?);
     fs::create_dir_all(&home)?;
     let versions = home.join("Versions");
     managed_dir(root, &versions)?;
@@ -618,7 +618,7 @@ pub fn prepare(root: &Path, id: &str, file: &Path) -> Result<PathBuf> {
         } else {
             fs::copy(
                 file,
-                stage.join(safe_relative(name).ok_or("Nome pacchetto non valido")?),
+                stage.join(safe_relative(name).ok_or("Invalid package name")?),
             )?;
         }
         fs::rename(&stage, &final_dir)?;
@@ -646,21 +646,21 @@ fn zip_member_path(name: &str) -> Option<PathBuf> {
 pub(crate) fn unpack_zip_except_symlink(file: &Path, stage: &Path, cancel: &AtomicBool, ignored_symlink: Option<&str>) -> Result<()> {
     let mut zip = zip::ZipArchive::new(File::open(file)?)?;
     if zip.len() > 100_000 {
-        return Err("Troppi file nel pacchetto".into());
+        return Err("Too many files in the package".into());
     }
     for i in 0..zip.len() {
         if cancel.load(Ordering::Relaxed) {
-            return Err("Operazione annullata".into());
+            return Err("Operation canceled".into());
         }
         let mut entry = zip.by_index(i)?;
         let name = entry.name()?.to_owned();
         let normalized = name.replace('\\', "/");
         // The root directory entry is metadata, not an output file.
         if normalized == "./" && !entry.is_symlink() && entry.size() == 0 { continue; }
-        let path = zip_member_path(&name).ok_or_else(|| format!("Percorso ZIP non valido: {name:?}"))?;
+        let path = zip_member_path(&name).ok_or_else(|| format!("Invalid ZIP member path: {name:?}"))?;
         if entry.is_symlink() {
             if ignored_symlink == Some(normalized.as_str()) { continue; }
-            return Err(format!("Il pacchetto contiene un collegamento simbolico: {name:?}").into());
+            return Err(format!("The package contains a symbolic link: {name:?}").into());
         }
         let target = stage.join(path);
         if entry.is_dir() || normalized.ends_with('/') {
@@ -776,7 +776,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("download-test-{}", std::process::id()));
-        // Il test deve inizializzare anche la cartella target locale al crate.
+        // Create the crate's local target directory for the fixture.
         fs::create_dir_all(&root).unwrap();
         setup(&root).unwrap();
         let path = root.join("Downloads/artifact.zip");
@@ -822,7 +822,7 @@ mod tests {
         )
         .unwrap();
         let mut job = Download {
-            label: "Prova".into(),
+            label: "Test".into(),
             root: root.clone(),
             path: path.clone(),
             url: url.clone(),
@@ -853,7 +853,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("package-test-{}", std::process::id()));
-        // Il test deve inizializzare anche la cartella target locale al crate.
+        // Create the crate's local target directory for the fixture.
         fs::create_dir_all(&root).unwrap();
         setup(&root).unwrap();
         let make_package = |name: &str, entry: &str| {

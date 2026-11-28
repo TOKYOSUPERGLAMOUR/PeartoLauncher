@@ -53,12 +53,12 @@ pub struct Bridge { pub url: String, pub session: String, stop: Arc<AtomicBool>,
 impl Bridge {
     pub fn start(output: Arc<SharedOutput>, sender: SyncSender<Command>) -> io::Result<Self> {
         let server=Server::http("127.0.0.1:0").map_err(|e|io::Error::other(e.to_string()))?;
-        let port=server.server_addr().to_ip().ok_or_else(||io::Error::other("Indirizzo terminale non valido"))?.port();
+        let port=server.server_addr().to_ip().ok_or_else(||io::Error::other("Invalid terminal address"))?.port();
         let mut random=[0u8;32];
-        getrandom::fill(&mut random).map_err(|_|io::Error::other("Generazione chiave terminale non riuscita"))?;
+        getrandom::fill(&mut random).map_err(|_|io::Error::other("Failed to generate the terminal key"))?;
         let token=random.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join("");
         let mut session_bytes=[0u8;16];
-        getrandom::fill(&mut session_bytes).map_err(|_|io::Error::other("Generazione ID sessione non riuscita"))?;
+        getrandom::fill(&mut session_bytes).map_err(|_|io::Error::other("Failed to generate the session ID"))?;
         let session_hex=session_bytes.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join("");
         let session=format!("{}-{}-{}-{}-{}",&session_hex[0..8],&session_hex[8..12],&session_hex[12..16],&session_hex[16..20],&session_hex[20..32]);
         let prefix=format!("/atomic-terminal/{token}/");

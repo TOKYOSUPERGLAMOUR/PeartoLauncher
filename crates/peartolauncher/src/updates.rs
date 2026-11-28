@@ -14,13 +14,13 @@ pub fn check() -> Receiver<Result<String,String>> {
                     if !response.status().is_success(){return Err(format!("HTTP {}",response.status()));}
                     let mut bytes=Vec::new();response.take(2*1024*1024).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
                     let value:Value=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
-                    let tag=value.get("tag_name").and_then(Value::as_str).ok_or("Tag assente")?;
-                    if tag.len()>80||tag.chars().any(char::is_control){return Err("Tag non valido".into());}
+                    let tag=value.get("tag_name").and_then(Value::as_str).ok_or("Missing tag")?;
+                    if tag.len()>80||tag.chars().any(char::is_control){return Err("Invalid tag".into());}
                     Ok(tag.to_owned())
                 })();
-                rows.push(format!("{name}: {}", result.unwrap_or_else(|_|"non disponibile".into())));
+                rows.push(format!("{name}: {}", result.unwrap_or_else(|_|"unavailable".into())));
             }
-            Ok(format!("Release upstream (solo controllo): {}",rows.join(" · ")))
+            Ok(format!("Upstream releases (check only): {}",rows.join(" · ")))
         })();let _=tx.send(result);
     });rx
 }

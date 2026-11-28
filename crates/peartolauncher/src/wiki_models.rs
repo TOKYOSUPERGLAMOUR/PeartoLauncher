@@ -9,7 +9,7 @@ fn preset_id(alias: &str) -> String {
     format!("{PREFIX}{}", alias.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>())
 }
 fn obj<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut serde_json::Map<String,Value>, String> {
-    value.as_object_mut().ok_or("app-state.json non valido")?.entry(key.to_owned()).or_insert_with(|| json!({})).as_object_mut().ok_or_else(|| format!("{key}: oggetto non valido"))
+    value.as_object_mut().ok_or("Invalid app-state.json")?.entry(key.to_owned()).or_insert_with(|| json!({})).as_object_mut().ok_or_else(|| format!("{key}: invalid object"))
 }
 fn resolved(alias: &str, config: &Config, key: &str) -> Value {
     // Wiki measures context in characters, not tokens. Use a conservative
@@ -32,11 +32,11 @@ fn merge_all(state: &mut Value, config: &Config, aliases: &[String], key: &str, 
         if is_cloud(id) {if let Some(c)=cloud {if let Some(m)=c.models.iter().find(|m|m.slug==alias){return json!({"provider":"custom","apiKey":c.key,"model":alias,"ollamaUrl":"http://localhost:11434","customEndpoint":format!("{}/v1",c.url),"apiMode":"chat_completions","maxContextSize":m.context.saturating_mul(3),"reasoning":{"mode":"auto"},"ingestReasoning":{"mode":"off"}});}}}
         resolved(alias,config,key)
     };
-    let map = state.as_object_mut().ok_or("app-state.json non valido")?;
+    let map = state.as_object_mut().ok_or("Invalid app-state.json")?;
     let old_active = map.get("activePresetId").and_then(Value::as_str).map(str::to_owned);
-    let presets = map.entry("customLlmPresets").or_insert_with(||json!([])).as_array_mut().ok_or("customLlmPresets non valido")?;
+    let presets = map.entry("customLlmPresets").or_insert_with(||json!([])).as_array_mut().ok_or("Invalid customLlmPresets")?;
     presets.retain(|p| !p.get("id").and_then(Value::as_str).is_some_and(owned));
-    if presets.len()+entries.len()>50 { return Err("Limite di 50 preset personalizzati LLM Wiki: libera spazio nelle impostazioni".into()); }
+    if presets.len()+entries.len()>50 { return Err("LLM Wiki supports up to 50 custom presets. Free up space in Settings.".into()); }
     for (id,alias) in &entries { let label=if is_cloud(id){format!("ChatGPT · {alias}")}else{format!("PeartoLauncher · {alias}")}; presets.push(json!({"id":id,"label":label})); }
     let configs = obj(state,"providerConfigs")?;
     configs.retain(|id,_| !owned(id));
@@ -86,7 +86,7 @@ fn roaming() -> Result<PathBuf,String> {
     // Tauri/dirs resolves the Windows known folder, not APPDATA overrides.
     let mut ptr = std::ptr::null_mut();
     let status = unsafe { SHGetKnownFolderPath(&FOLDERID_RoamingAppData,0,std::ptr::null_mut(),&mut ptr) };
-    if status < 0 || ptr.is_null() { return Err("Cartella AppData di LLM Wiki non disponibile".into()); }
+    if status < 0 || ptr.is_null() { return Err("LLM Wiki AppData directory unavailable".into()); }
     let mut n=0; unsafe { while *ptr.add(n)!=0 {n+=1;} }
     let path = PathBuf::from(std::ffi::OsString::from_wide(unsafe { std::slice::from_raw_parts(ptr,n) }));
     unsafe { CoTaskMemFree(ptr.cast()); }
@@ -94,14 +94,14 @@ fn roaming() -> Result<PathBuf,String> {
 }
 fn wiki_roaming(root: &Path) -> Result<PathBuf,String> {
     let env = crate::workspace::app_environment(root, "llm-wiki").map_err(|e| e.to_string())?;
-    let system = std::env::var_os("SystemRoot").ok_or("SystemRoot assente")?;
+    let system = std::env::var_os("SystemRoot").ok_or("SystemRoot is missing")?;
     let output = Command::new(PathBuf::from(system).join("System32/WindowsPowerShell/v1.0/powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-Command",
             "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); $r=[Environment]::GetFolderPath('ApplicationData'); $l=[Environment]::GetFolderPath('LocalApplicationData'); if (-not $r -or -not $l) { exit 1 }; [Console]::WriteLine($r); [Console]::WriteLine($l)"])
         .envs(env.iter().map(|(key, value)| (*key, value)))
         .creation_flags(CREATE_NO_WINDOW).output().map_err(|e| e.to_string())?;
     if !output.status.success() {
-        return Err("LLM Wiki: Windows non risolve le cartelle AppData del profilo".into());
+        return Err("LLM Wiki: Windows could not resolve the profile's AppData directories".into());
     }
     let paths = String::from_utf8(output.stdout).map_err(|e| e.to_string())?;
     let expected_path = |name| env.iter().find(|(key, _)| *key == name).map(|(_, value)| Path::new(value));
@@ -110,25 +110,25 @@ fn wiki_roaming(root: &Path) -> Result<PathBuf,String> {
             .is_some_and(|(actual, expected)| actual == expected)
     };
     let mut paths = paths.lines();
-    let roaming = expected_path("APPDATA").ok_or("LLM Wiki: APPDATA portable assente")?;
-    let local = expected_path("LOCALAPPDATA").ok_or("LLM Wiki: LOCALAPPDATA portable assente")?;
+    let roaming = expected_path("APPDATA").ok_or("LLM Wiki: portable APPDATA is missing")?;
+    let local = expected_path("LOCALAPPDATA").ok_or("LLM Wiki: portable LOCALAPPDATA is missing")?;
     if !paths.next().is_some_and(|actual| matches_expected(actual, roaming))
         || !paths.next().is_some_and(|actual| matches_expected(actual, local)) {
-        return Err("LLM Wiki: Windows ha risolto AppData fuori dal profilo portable".into());
+        return Err("LLM Wiki: Windows resolved AppData outside the portable profile".into());
     }
     Ok(roaming.to_owned())
 }
 pub fn ensure_closed(root: &Path, profile: &Profile) -> Result<(),String> {
     // Do not rewrite a live Tauri store, including a separately opened app.
-    if crate::workspace::port_occupied("http://127.0.0.1:19828") { return Err("Chiudi LLM Wiki anche fuori dal launcher prima di sincronizzare i modelli".into()); }
+    if crate::workspace::port_occupied("http://127.0.0.1:19828") { return Err("Close all LLM Wiki instances before syncing models, including any opened outside the launcher".into()); }
     let exe=crate::workspace::resolve(root,&profile.program);
-    let name=exe.file_name().and_then(|s|s.to_str()).ok_or("Eseguibile LLM Wiki non valido")?;
-    let system=std::env::var_os("SystemRoot").ok_or("SystemRoot assente")?;
+    let name=exe.file_name().and_then(|s|s.to_str()).ok_or("Invalid LLM Wiki executable")?;
+    let system=std::env::var_os("SystemRoot").ok_or("SystemRoot is missing")?;
     let output=Command::new(PathBuf::from(system).join("System32/tasklist.exe"))
         .args(["/FI",&format!("IMAGENAME eq {name}"),"/FO","CSV","/NH"]).creation_flags(CREATE_NO_WINDOW).output().map_err(|e|e.to_string())?;
-    if !output.status.success() { return Err("Impossibile verificare se LLM Wiki è già aperto".into()); }
+    if !output.status.success() { return Err("Could not check whether LLM Wiki is already open".into()); }
     if String::from_utf8_lossy(&output.stdout).lines().any(|l| l.trim().to_ascii_lowercase().starts_with(&format!("\"{}\",",name.to_ascii_lowercase()))) {
-        return Err("Chiudi LLM Wiki anche fuori dal launcher prima di sincronizzare i modelli".into());
+        return Err("Close all LLM Wiki instances before syncing models, including any opened outside the launcher".into());
     }
     Ok(())
 }
@@ -140,7 +140,7 @@ fn seed_default_project(root: &Path, value: &mut Value) -> Result<(),String> {
     crate::storage::managed_dir(root,&parent).map_err(|e|e.to_string())?;
     let project=parent.join("default-workspace");
     if project.exists() { return Ok(()); }
-    let mut bytes=[0u8;16]; getrandom::fill(&mut bytes).map_err(|_|"Identificativo progetto non disponibile")?;
+    let mut bytes=[0u8;16]; getrandom::fill(&mut bytes).map_err(|_|"Project ID unavailable")?;
     bytes[6]=(bytes[6]&0x0f)|0x40; bytes[8]=(bytes[8]&0x3f)|0x80;
     let hex=bytes.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join("");
     let id=format!("{}-{}-{}-{}-{}",&hex[..8],&hex[8..12],&hex[12..16],&hex[16..20],&hex[20..]);
@@ -253,7 +253,7 @@ pub fn configure(root: &Path, config: &Config, aliases: &[String], key: &str, cl
     if exists {write_new(&dir.join(format!("app-state.ai-launcher-{stamp}.bak")),&before)?;}
     let result=(|| {
         write_new(&stage,&serde_json::to_vec_pretty(&value).map_err(|e|e.to_string())?)?;
-        if crate::skills::checked(&base,&path)?!=exists || (exists && fs::read(&path).map_err(|e|e.to_string())?!=before) { return Err("Configurazione LLM Wiki modificata durante la sincronizzazione".into()); }
+        if crate::skills::checked(&base,&path)?!=exists || (exists && fs::read(&path).map_err(|e|e.to_string())?!=before) { return Err("LLM Wiki configuration changed during synchronization".into()); }
         fs::rename(&stage,&path).map_err(|e|e.to_string())
     })();
     if result.is_err(){let _=fs::remove_file(&stage);}

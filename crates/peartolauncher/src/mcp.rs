@@ -1,6 +1,6 @@
-//! Registro condiviso e configurazioni native MCP degli agenti.
+//! Shared registry and native MCP configuration for agents.
 //!
-//! Configurazione opt-in degli agenti gestiti in Data/Apps.
+//! Opt-in configuration for managed agents in Data/Apps.
 use peartolauncher::{Config, Profile};
 use serde_json::{Value, json};
 use std::{fs::{self, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}};
@@ -20,10 +20,10 @@ struct Server {
 }
 
 fn path_within(root: &Path, candidate: &Path) -> Result<PathBuf, String> {
-    let root = fs::canonicalize(root).map_err(|e| format!("Workspace non accessibile: {e}"))?;
-    let path = fs::canonicalize(candidate).map_err(|e| format!("File MCP non accessibile: {e}"))?;
+    let root = fs::canonicalize(root).map_err(|e| format!("Workspace inaccessible: {e}"))?;
+    let path = fs::canonicalize(candidate).map_err(|e| format!("MCP file inaccessible: {e}"))?;
     if !path.starts_with(root) {
-        return Err("Il file MCP è fuori dal workspace portable".into());
+        return Err("The MCP file is outside the portable workspace".into());
     }
     Ok(path)
 }
@@ -35,16 +35,16 @@ fn program(root: &Path, relative: &str) -> PathBuf {
 
 fn rea_server(root: &Path, config: &Config) -> Result<Server, String> {
     let profile: &Profile = config.profiles.get("rea")
-        .ok_or("REA non installato. Installa REA dal Catalogo.")?;
+        .ok_or("Install REA from the Catalog.")?;
     if !profile.managed || profile.program.is_empty() || profile.cwd.is_empty() {
-        return Err("Il profilo REA non è un'installazione gestita verificabile".into());
+        return Err("The REA profile must point to a verifiable managed installation".into());
     }
-    // L'installer gestito scrive: `"<script npm>" setup`.
-    // Un profilo modificato o con argomenti aggiuntivi non è considerato affidabile.
+    // The managed installer writes `"<npm script>" setup`.
+    // Accept only unmodified profiles with the expected arguments.
     let arg = profile.args.trim().strip_suffix(" setup")
-        .ok_or("Il profilo REA non contiene il comando di setup previsto")?.trim();
+        .ok_or("The REA profile lacks the expected setup command")?.trim();
     let script_rel = arg.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
-        .ok_or("Il comando REA non contiene il percorso dello script previsto")?;
+        .ok_or("The REA command lacks the expected script path")?;
     let cwd = program(root, &profile.cwd);
     let node = program(root, &profile.program);
     let script = if Path::new(script_rel).is_absolute() {
@@ -55,7 +55,7 @@ fn rea_server(root: &Path, config: &Config) -> Result<Server, String> {
     let shared_node = crate::node_runtime::executable(root, crate::node_runtime::NODE24);
     let managed = root.join("Apps/rea/Versions");
     let managed = fs::canonicalize(&managed)
-        .map_err(|_| "Installazione REA gestita non trovata".to_string())?;
+        .map_err(|_| "Managed REA installation not found".to_string())?;
     let cwd = path_within(root, &cwd)?;
     let legacy_node = path_within(root, &node)?;
     let script = path_within(root, &script)?;
@@ -64,10 +64,10 @@ fn rea_server(root: &Path, config: &Config) -> Result<Server, String> {
     if !cwd.starts_with(&managed) || !script.starts_with(&cwd)
         || (!valid_legacy && !crate::node_runtime::is_managed_path(root, &legacy_node))
     {
-        return Err("Node.js e script MCP di REA non corrispondono alla versione gestita".into());
+        return Err("The REA Node.js executable and MCP script must match the managed version".into());
     }
     if !shared_node.is_file() {
-        let parent = legacy_node.parent().ok_or("Cartella Node REA assente")?;
+        let parent = legacy_node.parent().ok_or("Missing REA Node.js directory")?;
         crate::node_runtime::ensure_from(root, crate::node_runtime::NODE24, parent)
             .map_err(|error| error.to_string())?;
     }
@@ -77,7 +77,7 @@ fn rea_server(root: &Path, config: &Config) -> Result<Server, String> {
         || !node.file_name().is_some_and(|n| n.eq_ignore_ascii_case("node.exe"))
         || !script.extension().is_some_and(|ext| matches!(ext.to_str(), Some("js" | "cjs" | "mjs")))
     {
-        return Err("Node.js e script MCP di REA non corrispondono alla versione gestita".into());
+        return Err("The REA Node.js executable and MCP script must match the managed version".into());
     }
     Ok(Server {
         node,
@@ -114,13 +114,13 @@ fn server_payload(server: &Server) -> Value {
 /// Validate the active managed Wiki release and its bundled server. This is a
 /// file check, not a claim that the upstream API or MCP transport is ready.
 fn wiki_payload(root: &Path, config: &Config) -> Result<Value, String> {
-    let profile = config.profiles.get("llm-wiki").ok_or("Installa LLM Wiki dal Catalogo")?;
+    let profile = config.profiles.get("llm-wiki").ok_or("Install LLM Wiki from the Catalog")?;
     let versions = path_within(root, &root.join("Apps/llm-wiki/Versions"))?;
     let exe = path_within(root, &program(root, &profile.program))?;
-    let cwd = exe.parent().ok_or("Cartella LLM Wiki assente")?;
-    if !profile.managed || !exe.is_file() || !exe.starts_with(&versions) { return Err("LLM Wiki non gestito".into()); }
+    let cwd = exe.parent().ok_or("Missing LLM Wiki directory")?;
+    if !profile.managed || !exe.is_file() || !exe.starts_with(&versions) { return Err("LLM Wiki is unmanaged".into()); }
     let rel = exe.strip_prefix(&versions).map_err(|e| e.to_string())?;
-    let version = versions.join(rel.components().next().ok_or("Versione LLM Wiki assente")?.as_os_str());
+    let version = versions.join(rel.components().next().ok_or("Missing LLM Wiki version")?.as_os_str());
     let shared_node = crate::node_runtime::executable(root, crate::node_runtime::NODE24);
     if !shared_node.is_file() {
         let legacy = version.join("Runtime/node-v24.22.3-win-x64");
@@ -132,7 +132,7 @@ fn wiki_payload(root: &Path, config: &Config) -> Result<Value, String> {
     let sdk = path_within(root, &cwd.join("mcp-server/node_modules/@modelcontextprotocol/sdk/package.json"))?;
     if !node.is_file() || !script.is_file() || !sdk.is_file() || !crate::node_runtime::is_managed_path(root, &node)
         || !script.starts_with(cwd) || !sdk.starts_with(cwd) {
-        return Err("Aggiorna LLM Wiki alla ricetta con Node e MCP".into());
+        return Err("Update LLM Wiki to the recipe that includes Node.js and MCP".into());
     }
     Ok(json!({"command":node.to_string_lossy(), "args":[script.to_string_lossy()],
         "env":{"LLM_WIKI_API_BASE_URL":"http://127.0.0.1:19828", "NO_PROXY":"127.0.0.1"}}))
@@ -159,8 +159,9 @@ pub fn builtin_payload(root:&Path, config:&Config, name:&str)->Result<Value,Stri
         "rea"=>rea_server(root,config).map(|s|server_payload(&s)),
         "llm-wiki"=>wiki_payload(root,config),
         "remotion"=>crate::remotion_mcp::payload(root, config),
+        crate::higgsfield::ID=>crate::higgsfield::payload(root),
         id @ ("n8n" | "comfyui-easy-install" | "browser-use")=>crate::additional_mcp::payload(root, config, id),
-        _=>Err("MCP sconosciuto".into()),
+        _=>Err("Unknown MCP server".into()),
     }
 }
 
@@ -179,6 +180,10 @@ pub fn shared_registry(root: &Path, config: &Config) -> Vec<SharedServer> {
         if enabled || config.profiles.contains_key(name) {
             rows.push(SharedServer {name:name.into(), enabled, payload:builtin_payload(root,config,name)});
         }
+    }
+    if config.link_higgsfield || crate::higgsfield::oauth::connected(root) {
+        rows.push(SharedServer { name: crate::higgsfield::ID.into(), enabled: config.link_higgsfield,
+            payload: crate::higgsfield::payload(root) });
     }
     for name in ["n8n", "comfyui-easy-install", "browser-use"] {
         let enabled = crate::additional_mcp::enabled(config, name);
@@ -214,29 +219,29 @@ pub fn bolt_servers(root:&Path,config:&Config)->serde_json::Map<String,Value> {
 pub fn registry_status(root: &Path, config: &Config, id: &str) -> Vec<String> {
     shared_registry(root,config).iter().map(|row| {
         let name=row.name.strip_prefix("ext-").unwrap_or(&row.name);
-        if id=="llm-wiki" && row.name=="llm-wiki" {return format!("MCP {name}: strumenti Wiki nativi");}
+        if id=="llm-wiki" && row.name=="llm-wiki" {return format!("MCP {name}: native Wiki tools");}
         match &row.payload {
-            Err(error)=>format!("MCP {name}: non sincronizzato ({error})"),
-            Ok(_)=>format!("MCP {name}: {}",if row.enabled {"attivo nel registro; connessione da verificare nell'agente"}else{"disattivato nel registro"}),
+            Err(error)=>format!("MCP {name}: out of sync ({error})"),
+            Ok(_)=>format!("MCP {name}: {}",if row.enabled {"enabled in the registry. Verify the connection in the agent."}else{"disabled in the registry"}),
         }
     }).collect()
 }
 
 fn object_child<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut Value, String> {
-    let map = value.as_object_mut().ok_or("Configurazione agente non valida (oggetto richiesto)")?;
+    let map = value.as_object_mut().ok_or("Invalid agent configuration. An object is required.")?;
     let field = map.entry(key.to_string()).or_insert_with(|| json!({}));
-    if !field.is_object() { return Err(format!("{key}: oggetto richiesto")); }
+    if !field.is_object() { return Err(format!("{key}: object required")); }
     Ok(field)
 }
 fn array_child<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value>, String> {
-    let map = value.as_object_mut().ok_or("Configurazione agente non valida")?;
-    map.entry(key.to_string()).or_insert_with(|| json!([])).as_array_mut().ok_or_else(|| format!("{key}: lista richiesta"))
+    let map = value.as_object_mut().ok_or("Invalid agent configuration")?;
+    map.entry(key.to_string()).or_insert_with(|| json!([])).as_array_mut().ok_or_else(|| format!("{key}: list required"))
 }
 
 /// Only reserved PeartoLauncher identifiers are managed. Leave unrelated providers,
 /// servers, skills, keys and user preferences unchanged.
 fn merge_atomic(value: &mut Value, servers: &[(&str, Value)]) -> Result<(), String> {
-    if !value.is_object() { return Err("Configurazione Atomic Agent non valida".into()); }
+    if !value.is_object() { return Err("Invalid Atomic Agent configuration".into()); }
     if !servers.is_empty() || value.get("mcp").is_some() {
         let rows = array_child(object_child(value, "mcp")?, "servers")?;
         rows.retain(|row| !row.get("name").and_then(Value::as_str).is_some_and(crate::external_mcp::managed_name));
@@ -303,7 +308,7 @@ fn write_atomic(root: &Path, servers: &[(&str, Value)], router: bool, models: &[
     write_new(&stage, &serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?)?;
     let result = (|| {
         if crate::skills::checked(root, &path)? != existing || (existing && fs::read(&path).map_err(|e| e.to_string())? != before) {
-            return Err("Atomic Agent ha modificato config.json: chiudilo e riprova".into());
+            return Err("Atomic Agent changed config.json. Close Atomic Agent and try again.".into());
         }
         fs::rename(&stage, &path).map_err(|e| e.to_string())
     })();
@@ -325,29 +330,29 @@ fn atomic_fusion(value: &mut Value, config: &Config, models: &[String], cloud: O
             let has_local=!models.is_empty() && value.pointer("/llm/providers").and_then(Value::as_array).is_some_and(|rows| rows.iter().any(|p|p["id"]==local && p["kind"]=="llama-server" && p["url"]==crate::atomic_router::ENDPOINT));
             let llm=object_child(value,"llm")?;
             let run=object_child(llm,"runMode")?;
-            let fusion=object_child(run,"fusion")?.as_object_mut().ok_or("Fusion Atomic non valido")?;
+            let fusion=object_child(run,"fusion")?.as_object_mut().ok_or("Invalid Atomic Fusion configuration")?;
             for key in ["orchestratorProvider","workerProvider","orchestratorModel","workerModel"] { fusion.remove(key); }
             run["mode"]=json!(if has_local {"local"} else if cloud.is_some() {"cloud"} else {"local"});
             if has_local { llm["activeTextProvider"]=json!(local); }
         }
         return Ok(());
     }
-    let cloud=cloud.ok_or("Fusion Atomic: collega ChatGPT o disattiva Fusion nel Catalogo.")?;
+    let cloud=cloud.ok_or("Atomic Fusion: connect ChatGPT or disable Fusion in the Catalog.")?;
     let lead=cloud.models.iter().find(|m|m.slug==config.atomic_fusion_cloud)
-        .ok_or("Fusion Atomic: orchestratore non disponibile; selezionalo nuovamente.")?;
+        .ok_or("Atomic Fusion: orchestrator unavailable. Select it again.")?;
     let worker=models.iter().find(|m|*m==&config.atomic_fusion_worker)
-        .ok_or("Fusion Atomic: worker GGUF non disponibile; selezionalo nuovamente.")?;
+        .ok_or("Atomic Fusion: GGUF worker unavailable. Select it again.")?;
     let llm=object_child(value,"llm")?;
     let rows=array_child(llm,"providers")?;
     let local_id={
         let p=rows.iter_mut().find(|p|p["kind"]=="llama-server" && p["url"]==crate::atomic_router::ENDPOINT)
-            .ok_or("Fusion Atomic: provider GGUF del launcher non disponibile.")?;
-        let id=p["id"].as_str().filter(|id|!id.is_empty() && *id!=CLOUD).ok_or("Fusion Atomic: ID worker non valido")?.to_owned();
+            .ok_or("Atomic Fusion: the launcher's GGUF provider is unavailable.")?;
+        let id=p["id"].as_str().filter(|id|!id.is_empty() && *id!=CLOUD).ok_or("Atomic Fusion: invalid worker ID")?.to_owned();
         p["defaultChatModel"]=json!(worker);
         id
     };
     let p=rows.iter_mut().find(|p|p["id"]==CLOUD && p["kind"]=="openai-compatible")
-        .ok_or("Fusion Atomic: provider ChatGPT del launcher non disponibile.")?;
+        .ok_or("Atomic Fusion: the launcher's ChatGPT provider is unavailable.")?;
     p["defaultChatModel"]=json!(lead.slug);
     llm["activeTextProvider"]=json!(CLOUD);
     let run=object_child(llm,"runMode")?;
@@ -373,11 +378,11 @@ fn atomic_local_models(value: &mut Value, models: &[String], config: &Config) ->
         && r.get("url").and_then(Value::as_str).is_none_or(|u| u == crate::atomic_router::ENDPOINT || u == "http://127.0.0.1:9931")) { i }
         else {
             let id = if rows.iter().any(|r| r.get("id").and_then(Value::as_str) == Some("local-llama")) { "ai-launcher-local" } else { "local-llama" };
-            if rows.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id)) { return Err("ID provider locale Atomic già in uso".into()); }
+            if rows.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id)) { return Err("Atomic local provider ID is already in use".into()); }
             rows.push(json!({"id":id, "kind":"llama-server"})); rows.len()-1
         };
-    let provider = rows[index].as_object_mut().ok_or("Provider Atomic non valido")?;
-    let id = provider.get("id").and_then(Value::as_str).ok_or("ID provider Atomic mancante")?.to_owned();
+    let provider = rows[index].as_object_mut().ok_or("Invalid Atomic provider")?;
+    let id = provider.get("id").and_then(Value::as_str).ok_or("Missing Atomic provider ID")?.to_owned();
     provider.insert("defaultChatModel".into(), json!(model));
     provider.insert("url".into(), json!(crate::atomic_router::ENDPOINT));
     provider.insert("modelMode".into(), json!("local"));
@@ -397,7 +402,7 @@ pub fn agent_workspace(root: &Path, id: &str) -> io::Result<PathBuf> {
     let dir = match id {
         "deepseek-harness" => root.join("Workspaces/deepseek-harness/default-workspace"),
         "atomic-agent" => root.join("Workspaces/atomic-agent/default-workspace"),
-        _ => return Err(io::Error::other("Agente non riconosciuto")),
+        _ => return Err(io::Error::other("Unknown agent")),
     };
     crate::storage::managed_dir(root, &dir)?;
     Ok(dir)
@@ -411,7 +416,7 @@ fn managed_dsh_rows(root: &Path, models: &[String], config: &Config) -> Result<V
     if let Some(model) = models.first() {
         let catalog: Vec<_> = models.iter().map(|m| json!({"id":m,"contextWindow":crate::atomic_router::alias_context(config,m),"maxTokens":4096.min(crate::atomic_router::alias_context(config,m)/2)})).collect();
         rows.push(json!({"id":"llm-pi-ai","config":{"providers":{"ai-launcher-local":{
-            "displayName":"PeartoLauncher · Modelli locali","api":"openai-completions",
+            "displayName":"PeartoLauncher · Local models","api":"openai-completions",
             "baseURL":format!("{}/v1", crate::atomic_router::ENDPOINT),"apiKeyEnv":"AI_LAUNCHER_LOCAL_KEY",
             "compat":{"maxTokensField":"max_tokens"},"models":catalog}}}}));
         rows.push(json!({"id":"agent-default-model","config":{"provider":"ai-launcher-local","model":model}}));
@@ -422,18 +427,18 @@ fn managed_dsh_rows(root: &Path, models: &[String], config: &Config) -> Result<V
 /// Rebuild absolute paths at every launch. No automatic
 /// authentication, no reading or exporting tokens from LLM Wiki or Codex.
 pub fn local_dsh_patch(config: &Config) -> Result<Value, String> {
-    let mut url=peartolauncher::web_url(&config.endpoint).ok_or("Endpoint del collegamento locale precedente non valido: disattivalo nella scheda DeepSeek Harness")?;
+    let mut url=peartolauncher::web_url(&config.endpoint).ok_or("Invalid legacy local connection endpoint. Disable the connection on the DeepSeek Harness tab.")?;
     if !matches!(url.host_str(),Some("127.0.0.1"|"localhost"|"[::1]")) || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
-        return Err("Il collegamento DSH richiede un endpoint locale senza query o frammenti".into());
+        return Err("The DSH connection requires a local endpoint without a query or fragment".into());
     }
     let path=url.path().trim_end_matches('/');
     let path=path.strip_suffix("/chat/completions").or_else(||path.strip_suffix("/models")).unwrap_or(path);
     let base=if path.is_empty() { "/v1".to_string() } else {path.to_owned()};
     url.set_path(&base);
     let model=config.model.trim();
-    if model.is_empty() || model.chars().any(char::is_control) { return Err("ID modello del collegamento locale precedente non valido: disattivalo nella scheda DeepSeek Harness".into()); }
+    if model.is_empty() || model.chars().any(char::is_control) { return Err("Invalid legacy local connection model ID. Disable the connection on the DeepSeek Harness tab.".into()); }
     Ok(json!({"id":"llm-pi-ai","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"ai-launcher-local":{
-        "displayName":"PeartoLauncher · Modello locale","api":"openai-completions","baseURL":url.as_str(),"apiKeyEnv":"AI_LAUNCHER_LOCAL_KEY",
+        "displayName":"PeartoLauncher · Local model","api":"openai-completions","baseURL":url.as_str(),"apiKeyEnv":"AI_LAUNCHER_LOCAL_KEY",
         "compat":{"maxTokensField":"max_tokens"},"models":[{"id":model,"contextWindow":32768,"maxTokens":4096}]}}}}))
 }
 
@@ -442,11 +447,11 @@ pub fn local_dsh_patch(config: &Config) -> Result<Value, String> {
 /// The launcher does not mount another subagent implementation.
 fn hybrid_dsh_rows(rows: &mut Vec<Value>, config: &Config, models: &[String], cloud: Option<&crate::chatgpt::Connection>) -> Result<(), String> {
     if !config.dsh_hybrid { return Ok(()); }
-    let cloud = cloud.ok_or("Hybrid DSH: collega ChatGPT oppure disattiva Hybrid nel Catalogo.")?;
+    let cloud = cloud.ok_or("DSH Hybrid: connect ChatGPT or disable Hybrid in the Catalog.")?;
     let lead = cloud.models.iter().find(|m| m.slug == config.dsh_hybrid_cloud)
-        .ok_or("Hybrid DSH: seleziona nuovamente l'orchestratore cloud.")?;
+        .ok_or("DSH Hybrid: select the cloud orchestrator again.")?;
     let worker = models.iter().find(|m| *m == &config.dsh_hybrid_worker)
-        .ok_or("Hybrid DSH: worker GGUF non disponibile; selezionalo nuovamente.")?;
+        .ok_or("DSH Hybrid: GGUF worker unavailable. Select it again.")?;
     // The worker route must be an exact, available model. Never substitute a
     // different cloud model silently and never pass a credential in the patch.
     rows.retain(|r| r["id"] != "agent-default-model");
@@ -465,7 +470,7 @@ fn configure_wiki_mcp(root: &Path, config: &Config) -> Result<(), String> {
     let marker = dest.join(".ai-launcher-managed-mcp");
     let existing = crate::skills::checked(root,&dest)?;
     if existing && (!dest.is_dir() || !crate::skills::checked(root,&marker)? || fs::read_to_string(&marker).map_err(|e|e.to_string())?.trim() != "wiki-mcp-v1") {
-        return Err("Skill MCP Wiki non gestita: preservata".into());
+        return Err("Kept the unmanaged Wiki MCP skill".into());
     }
     let registry=shared_registry(root,config);
     let mut catalog=serde_json::Map::new();
@@ -518,7 +523,7 @@ Each operation opens and closes a client. Do not claim success on errors. Wiki k
     }
     if active {
         if let Err(e)=fs::rename(&stage,&dest) {
-            if existing && fs::rename(&backup,&dest).is_err() {return Err(format!("{e}; ripristino skill MCP da {}",backup.display()));}
+            if existing && fs::rename(&backup,&dest).is_err() {return Err(format!("{e}; restore the MCP skill from {}",backup.display()));}
             let _=fs::remove_dir_all(&stage);return Err(e.to_string());
         }
     }
@@ -529,10 +534,10 @@ Each operation opens and closes a client. Do not claim success on errors. Wiki k
 pub fn wiki_bridge_node(root: &Path, profile: &Profile) -> Result<Option<PathBuf>,String> {
     let marker=crate::skills::state_dir(root,"llm-wiki").join(".agents/skills/ai-launcher-mcp/.ai-launcher-managed-mcp");
     if !crate::skills::checked(root,&marker)? {return Ok(None);}
-    if fs::read_to_string(&marker).map_err(|e|e.to_string())?.trim()!="wiki-mcp-v1" {return Err("Marker MCP Wiki non valido".into());}
+    if fs::read_to_string(&marker).map_err(|e|e.to_string())?.trim()!="wiki-mcp-v1" {return Err("Invalid Wiki MCP marker".into());}
     let mut config=Config::default(); config.profiles.insert("llm-wiki".into(),profile.clone());
     let payload=wiki_payload(root,&config)?;
-    Ok(Some(PathBuf::from(payload["command"].as_str().ok_or("Node MCP Wiki assente")?)))
+    Ok(Some(PathBuf::from(payload["command"].as_str().ok_or("Missing Node.js for Wiki MCP")?)))
 }
 
 pub fn configure_agent(root: &Path, config: &Config, id: &str, profile: &mut Profile, models: &[String], cloud: Option<&crate::chatgpt::Connection>) -> Result<(), String> {
@@ -546,18 +551,18 @@ pub fn configure_agent(root: &Path, config: &Config, id: &str, profile: &mut Pro
         return write_atomic(root, &servers, !models.is_empty() || (config.atomic_router && cloud.is_none()), models, config, cloud);
     }
     if profile.args.split_whitespace().any(|arg| arg == "--patch" || arg.starts_with("--patch=")) {
-        return Err("Il profilo DSH contiene già --patch. Disattiva i collegamenti automatici o unisci manualmente il JSON esportato".into());
+        return Err("The DSH profile already contains --patch. Disable automatic connections or manually merge the exported JSON.".into());
     }
     let state = root.join("Config/AgentLinks");
     crate::storage::managed_dir(root, &state).map_err(|e| e.to_string())?;
     let patch = state.join("dsh-generated.json");
-    if crate::skills::checked(root, &patch)? && !patch.is_file() { return Err("Percorso patch DSH non valido".into()); }
+    if crate::skills::checked(root, &patch)? && !patch.is_file() { return Err("Invalid DSH patch path".into()); }
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?.as_nanos();
     let temporary = state.join(format!("dsh-{stamp}.tmp"));
     let mut rows=managed_dsh_rows(root, models, config)?;
     if let Some(c)=cloud { if let Some(first)=c.models.first(){
         let catalog:Vec<_>=c.models.iter().map(|m|json!({"id":m.slug,"name":m.name,"contextWindow":m.context,"maxTokens":4096.min(m.context/2)})).collect();
-        let provider=json!({"displayName":"ChatGPT · Account PeartoLauncher","api":"openai-completions","baseURL":format!("{}/v1",c.url),"apiKeyEnv":"AI_LAUNCHER_CHATGPT_KEY","compat":{"maxTokensField":"max_tokens"},"models":catalog});
+        let provider=json!({"displayName":"ChatGPT · PeartoLauncher account","api":"openai-completions","baseURL":format!("{}/v1",c.url),"apiKeyEnv":"AI_LAUNCHER_CHATGPT_KEY","compat":{"maxTokensField":"max_tokens"},"models":catalog});
         if let Some(row)=rows.iter_mut().find(|r|r["id"]=="llm-pi-ai"){row["config"]["providers"]["ai-launcher-chatgpt-browser"]=provider;}
         else{rows.push(json!({"id":"llm-pi-ai","config":{"providers":{"ai-launcher-chatgpt-browser":provider}}}));}
         if models.is_empty() || c.preferred_model(config).is_some(){
@@ -570,7 +575,7 @@ pub fn configure_agent(root: &Path, config: &Config, id: &str, profile: &mut Pro
     if config.link_local && models.is_empty() && cloud.is_none() {
         let user_patch=crate::skills::state_dir(root,"deepseek-harness").join("profiles/web/cordis.patch.yml");
         let saved=if crate::skills::checked(root,&user_patch)? { fs::read_to_string(user_patch).map_err(|e|e.to_string())? } else { String::new() };
-        if saved.contains("llm-pi-ai") { return Err("Il profilo DSH contiene già un provider personalizzato. Disattiva il collegamento locale o configura il provider manualmente.".into()); }
+        if saved.contains("llm-pi-ai") { return Err("The DSH profile already contains a custom provider. Disable the local connection or configure the provider manually.".into()); }
         rows.push(local_dsh_patch(config)?);
     }
     if !servers.is_empty() { rows.push(json!({"insert":servers.iter().map(|(name, server)| dsh_row(name, server)).collect::<Vec<_>>()})); }
@@ -599,14 +604,12 @@ mod tests {
         let root = std::env::temp_dir().join(format!("peartolauncher-mcp-{}-{stamp}", std::process::id()));
         let stage = root.join("Apps/rea/Versions/v1");
         fs::create_dir_all(stage.join("runtime")).unwrap();
+        fs::create_dir_all(stage.join("runtime/node_modules/npm/bin")).unwrap();
         fs::create_dir_all(stage.join("node_modules/rea/bin")).unwrap();
         fs::create_dir_all(root.join("Downloads")).unwrap();
         let node = stage.join("runtime/node.exe");
         fs::write(&node, b"test fixture").unwrap();
-        // REA migrates its legacy Node runtime into Data/Runtime/Node.
-        // ensure_from requires both node.exe and the bundled npm entry point.
-        fs::create_dir_all(stage.join("runtime/node_modules/npm/bin")).unwrap();
-        fs::write(stage.join("runtime/node_modules/npm/bin/npm-cli.js"), b"npm test fixture").unwrap();
+        fs::write(stage.join("runtime/node_modules/npm/bin/npm-cli.js"), b"test fixture").unwrap();
         fs::write(stage.join("node_modules/rea/bin/cli.js"), b"test fixture").unwrap();
         let profile = Profile {
             program: node.strip_prefix(&root).unwrap().to_string_lossy().into_owned(),
@@ -699,6 +702,29 @@ mod tests {
         assert_eq!(value["mcp"]["servers"],json!([{"name":"personal"}]));
     }
     #[test]
+    fn higgsfield_registry_is_opt_in_and_contains_no_credentials() {
+        let (root, mut config) = fixture();
+        let auth = root.join("Config/higgsfield.dpapi");
+        fs::create_dir_all(auth.parent().unwrap()).unwrap();
+        fs::write(&auth, b"secret not for clients").unwrap();
+        let row = || shared_registry(&root, &config).into_iter()
+            .find(|row| row.name == crate::higgsfield::ID).unwrap();
+        assert!(!row().enabled);
+        assert!(!bolt_servers(&root, &config).contains_key("nexus-higgsfield"));
+        config.link_higgsfield = true;
+        let rows = shared_registry(&root, &config);
+        for target in [Target::AtomicAgent, Target::DeepSeekHarness, Target::Generic] {
+            let (_, payload) = agent_servers(&rows, target).into_iter()
+                .find(|(id, _)| *id == crate::higgsfield::ID).unwrap();
+            assert_eq!(payload["args"][0], "--higgsfield-mcp");
+            assert!(!payload.to_string().contains("secret not for clients"));
+        }
+        assert!(bolt_servers(&root, &config).contains_key("nexus-higgsfield"));
+        fs::remove_file(auth).unwrap();
+        assert!(!bolt_servers(&root, &config).contains_key("nexus-higgsfield"));
+        let _ = fs::remove_dir_all(root);
+    }
+    #[test]
     fn shared_registry_routes_enabled_and_disabled_without_duplicates() {
         let (root,mut config)=fixture();
         config.link_rea=true;
@@ -720,7 +746,7 @@ mod tests {
         assert_eq!(servers.len(),4);
         assert!(servers.iter().any(|s|s["name"]=="ai-launcher-ext-disabled" && s["enabled"]==false));
         assert!(servers.iter().any(|s|s["name"]=="ai-launcher-ext-unreal-mcp" && s["enabled"]==true && s["transport"]["url"]==crate::external_mcp::UNREAL_URL));
-        assert!(registry_status(&root,&config,"atomic-agent").iter().any(|s|s.contains("invalid: non sincronizzato")));
+        assert!(registry_status(&root,&config,"atomic-agent").iter().any(|s|s.contains("invalid: out of sync")));
         let _=fs::remove_dir_all(root);
     }
     #[test]

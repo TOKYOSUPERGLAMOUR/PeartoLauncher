@@ -1,16 +1,16 @@
-# Output Cargo e pacchetti portable (possono contenere Data dell'utente).
+# Cargo output and portable packages. They may contain user Data.
 /target/
 /dist/
 /crates/peartolauncher/target/
 /crates/peartolauncher/dist/
 
-# Workspace locale, credenziali, modelli e runtime: non versionare.
+# Local workspace, credentials, models, and runtimes.
 /Data/
 /data/
 /crates/peartolauncher/Data/
 /crates/peartolauncher/data/
 
-# File locali di Windows e IDE.
+# Local Windows and IDE files.
 Thumbs.db
 Desktop.ini
 .DS_Store
@@ -23,21 +23,13 @@ Desktop.ini
 .env.*
 !.env.example
 
-# Cargo.lock NON è ignorato: conservarlo dopo la prima build validata.
+# Keep Cargo.lock under version control after the first validated build.
 
-# Generated files and runtime data at any depth
-**/target/
-**/dist/
-**/Data/
-**/data/
-**/node_modules/
-**/__pycache__/
-*.gguf
-*.safetensors
-*.log
+# Additional local credentials and signing keys (do not commit).
+**/[Dd]ata/
+*.dpapi
 *.pfx
 *.p12
-*.pem
 *.key
-.env*
-!.env.example
+*.pem
+*.log

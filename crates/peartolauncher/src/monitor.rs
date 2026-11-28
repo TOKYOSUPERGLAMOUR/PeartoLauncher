@@ -68,9 +68,9 @@ impl GpuStatus {
 
     pub fn driver_message(&self, minimum: (u16, u16)) -> &'static str {
         match self.driver {
-            None => "driver non rilevato",
-            Some(driver) if driver >= minimum => "driver compatibile",
-            Some(_) => "driver precedente alla versione richiesta",
+            None => "driver not detected",
+            Some(driver) if driver >= minimum => "compatible driver",
+            Some(_) => "driver is older than the required version",
         }
     }
 }
@@ -86,7 +86,7 @@ pub fn driver_requirements(gpu: &GpuStatus, config: &peartolauncher::Config) -> 
     .filter(|(id, _, _)| config.profiles.get(*id).is_some_and(|p| p.managed))
     .map(|(_, app, (major, minor))| {
         format!(
-            "{app} · {} · requisito {major}.{minor:02}",
+            "{app} · {} · requires {major}.{minor:02}",
             gpu.driver_message((major, minor))
         )
     })
@@ -138,11 +138,11 @@ fn sample_gpu() -> GpuStatus {
                         });
                     }
                     summary.push(format!(
-                        "{name} · GPU {load} · VRAM {used} usati / {total} totali / {free} liberi"
+                        "{name} · GPU {load} · VRAM {used} used / {total} total / {free} free"
                     ));
                     summary.push(format!(
-                        "Driver NVIDIA {version} · CUDA supportata dal driver {}",
-                        cuda.as_deref().unwrap_or("non disponibile")
+                        "NVIDIA driver {version} · CUDA supported by driver {}",
+                        cuda.as_deref().unwrap_or("unavailable")
                     ));
                 }
             }
@@ -171,9 +171,9 @@ fn sample_gpu() -> GpuStatus {
         }
     }
     let description = if adapters.iter().any(|adapter| adapter.vendor == 0x10de) {
-        "GPU NVIDIA rilevata. Driver o telemetria NVIDIA non disponibili.".to_owned()
+        "NVIDIA GPU detected. NVIDIA driver or telemetry unavailable.".to_owned()
     } else {
-        "Nessuna GPU NVIDIA rilevata da Windows.".to_owned()
+        "Windows detected no NVIDIA GPU.".to_owned()
     };
     GpuStatus {
         summary: std::iter::once(description)
@@ -307,7 +307,7 @@ fn adapter_summaries(
                 .adapter_gpu
                 .get(&a.luid)
                 .map(|v| format!("{v:.0}%"))
-                .unwrap_or_else(|| "non disponibile".into());
+                .unwrap_or_else(|| "unavailable".into());
             let gib = |n: u64| n as f64 / 1_073_741_824.0;
             let memory = match counters.adapter_vram.get(&a.luid) {
                 Some(&used) if a.dedicated > 0 => format!(
@@ -317,7 +317,7 @@ fn adapter_summaries(
                     gib(a.dedicated.saturating_sub(used))
                 ),
                 _ => format!(
-                    "{:.1} GiB totali · uso e disponibilità non rilevati",
+                    "{:.1} GiB total · usage and free memory unavailable",
                     gib(a.dedicated)
                 ),
             };
@@ -548,9 +548,9 @@ mod tests {
     #[test]
     fn absent_and_old_drivers_have_distinct_diagnostics() {
         for (driver, expected) in [
-            (None, "driver non rilevato"),
-            (Some((551, 60)), "driver precedente alla versione richiesta"),
-            (Some((551, 61)), "driver compatibile"),
+            (None, "driver not detected"),
+            (Some((551, 60)), "driver is older than the required version"),
+            (Some((551, 61)), "compatible driver"),
         ] {
             let status = GpuStatus {
                 summary: String::new(),

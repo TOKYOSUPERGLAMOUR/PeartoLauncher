@@ -94,7 +94,7 @@ async function main() {
     if(v.error)p.reject(Error(String(v.error.message||'MCP error'))); else p.resolve(v.result);
   });
   const rpc=(method,params={})=>new Promise((resolve,reject)=>{const id=++next;pending.set(id,{resolve,reject});send({jsonrpc:'2.0',id,method,params});});
-  const slowTool = mode==='call' && ['remotion','n8n','comfyui-easy-install','browser-use'].includes(serverName);
+  const slowTool = mode==='call' && ['remotion','n8n','comfyui-easy-install','browser-use','higgsfield'].includes(serverName);
   const timer=setTimeout(()=>{fail(Error('MCP operation timed out'));child.kill();},slowTool?100000:24000);
   try {
     await rpc('initialize',{protocolVersion:'2024-11-05',capabilities:{},clientInfo:{name:'PeartoLauncher Wiki bridge',version:'1.0.0'}});
@@ -102,6 +102,11 @@ async function main() {
     if(mode==='list') {
       const tools=[]; const seen=new Set(); let cursor;
       do {const page=await rpc('tools/list',cursor?{cursor}:{});tools.push(...(page.tools||[]));cursor=page.nextCursor;if(cursor){if(seen.has(cursor)||seen.size>=20)throw Error('MCP pagination limit');seen.add(cursor);}} while(cursor);
+      if (serverName === 'higgsfield') {
+        for (const tool of tools) {
+          if (typeof tool.description === 'string') tool.description = tool.description.slice(0, 600);
+        }
+      }
       const out=JSON.stringify({tools}); if(out.length>18000)throw Error('Tool catalog exceeds Wiki shell output limit');console.log(out);
     } else {
       const out=JSON.stringify(await rpc('tools/call',{name:args.name,arguments:args.arguments}));

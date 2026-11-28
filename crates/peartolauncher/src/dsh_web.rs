@@ -18,7 +18,7 @@ pub fn root_include_fallback(source: &str) -> Result<Option<String>, String> {
     let old_lf = format!("const entry = bootstrapIncludes.get(ctx);\n\t\t{ROOT_INCLUDE_GUARD}");
     let old_crlf = old_lf.replace('\n', "\r\n");
     let count = source.matches(&old_lf).count() + source.matches(&old_crlf).count();
-    if count != 1 { return Err("Sorgente DSH app-boot inatteso: fallback Include non applicabile".into()); }
+    if count != 1 { return Err("Unexpected DSH app-boot source. Cannot apply the Include fallback.".into()); }
     let replacement = format!("{lookup}\n\t\t{ROOT_INCLUDE_GUARD}");
     Ok(Some(if source.contains(&old_lf) {
         source.replace(&old_lf, &replacement)
@@ -31,14 +31,14 @@ pub fn root_include_fallback(source: &str) -> Result<Option<String>, String> {
 pub fn ensure_root_include_fallback(root: &Path, profile_dir: &Path) -> io::Result<()> {
     let path = profile_dir.join("node_modules/@deepseek-ai/dsh-app-boot/lib/index.js");
     if !crate::skills::checked(root, &path).map_err(io::Error::other)? {
-        return Err(io::Error::other("Percorso DSH app-boot fuori dall'installazione gestita"));
+        return Err(io::Error::other("DSH app-boot path is outside the managed installation"));
     }
     if !fs::symlink_metadata(&path)?.file_type().is_file() {
-        return Err(io::Error::other("File DSH app-boot non valido"));
+        return Err(io::Error::other("Invalid DSH app-boot file"));
     }
     let source = fs::read_to_string(&path)?;
     let Some(updated) = root_include_fallback(&source).map_err(io::Error::other)? else { return Ok(()); };
-    let parent = path.parent().ok_or_else(|| io::Error::other("Cartella DSH app-boot mancante"))?;
+    let parent = path.parent().ok_or_else(|| io::Error::other("Missing DSH app-boot directory"))?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map_err(io::Error::other)?.as_nanos();
     let temporary = parent.join(format!(".dsh-app-boot-{}-{stamp}.tmp", std::process::id()));
@@ -57,7 +57,7 @@ pub fn ensure_root_include_fallback(root: &Path, profile_dir: &Path) -> io::Resu
 /// Put the generated Cordis overlay before --no-open, not at the end.
 pub fn add_patch(profile: &mut Profile, patch: &std::path::Path) -> Result<(), String> {
     let prefix = profile.args.strip_suffix(WEB_FLAGS)
-        .ok_or("Argomenti web DSH non riconosciuti")?;
+        .ok_or("Unrecognized DSH web arguments")?;
     profile.args = format!("{} --patch \"{}\" {WEB_FLAGS}", prefix.trim_end(), patch.display());
     Ok(())
 }
@@ -66,14 +66,14 @@ pub fn add_patch(profile: &mut Profile, patch: &std::path::Path) -> Result<(), S
 /// Do not silently discard manually edited launch arguments.
 pub fn configure(profile: &mut Profile) -> Result<(), String> {
     let args = crate::workspace::arguments(&profile.args);
-    let script = args.first().and_then(|a| a.to_str()).ok_or("Script DSH mancante")?;
+    let script = args.first().and_then(|a| a.to_str()).ok_or("Missing DSH script")?;
     if !script.replace('\\', "/").eq_ignore_ascii_case("node_modules/@deepseek-ai/dsh/lib/bin.js") {
-        return Err("Script DSH gestito non riconosciuto: ripristina il profilo dal Catalogo".into());
+        return Err("Unrecognized managed DSH script. Restore the profile from the Catalog.".into());
     }
     let rest = &args[1..];
     if !rest.is_empty() && rest != crate::workspace::arguments("--profile web").as_slice()
         && rest != crate::workspace::arguments(FLAGS).as_slice() {
-        return Err("Argomenti DSH personalizzati: ripristina il profilo gestito per l’avvio web integrato".into());
+        return Err("DSH uses custom arguments. Restore the managed profile to launch the integrated web interface.".into());
     }
     profile.args = format!("\"{script}\" {FLAGS}");
     profile.endpoint = ENDPOINT.into();
@@ -101,7 +101,7 @@ pub fn ready_url(line: &str) -> Option<String> {
 /// Filter the startup credential before writing process output to disk.
 fn log_line(line: &str) -> &str {
     if line.contains("dsh web:") || line.contains("?token=") || line.contains("&token=") {
-        "[Launcher] URL di avvio DSH omesso dai Log (autenticazione locale).\n"
+        "[Launcher] DSH startup URL omitted from the logs because it contains local authentication.\n"
     } else { line }
 }
 

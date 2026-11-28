@@ -4,6 +4,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     ptr::null_mut,
+    sync::OnceLock,
 };
 use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
 
@@ -16,6 +17,21 @@ pub const MUTED: u32 = 0xbdbdbd;
 pub const FAINT: u32 = 0x999999;
 pub const ACCENT: u32 = 0xf3f3f3;
 pub const GREEN: u32 = 0x8bd4a8;
+
+#[derive(Clone, Copy)]
+pub enum AccountIcon {
+    ChatGpt,
+    Claude,
+    Grok,
+    Higgsfield,
+}
+
+const ACCOUNT_ICONS: [&[u8]; 4] = [
+    include_bytes!("../../../assets/account-icons/chatgpt.webp"),
+    include_bytes!("../../../assets/account-icons/claude.webp"),
+    include_bytes!("../../../assets/account-icons/grok.webp"),
+    include_bytes!("../../../assets/account-icons/higgsfield.webp"),
+];
 
 pub fn color(rgb: u32) -> u32 {
     ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff)
@@ -363,6 +379,22 @@ impl Canvas {
         })
     }
 
+    pub fn account_icon(&self, bounds: RECT, icon: AccountIcon) {
+        static ICONS: OnceLock<[Option<Artwork>; ACCOUNT_ICONS.len()]> = OnceLock::new();
+        let images = ICONS.get_or_init(|| ACCOUNT_ICONS.map(|bytes| decode_art(bytes, Some(PANEL)).ok()));
+        if let Some(image) = &images[icon as usize] {
+            let width = bounds.right - bounds.left;
+            let height = bounds.bottom - bounds.top;
+            let (w, h) = fit_art(width, height, image.width, image.height);
+            let image_bounds = rect(bounds.left + (width - w) / 2, bounds.top + (height - h) / 2, w, h);
+            self.cover_bitmap(image_bounds, &Bitmap {
+                width: image.width,
+                height: image.height,
+                pixels: &image.pixels,
+            });
+        }
+    }
+
     /// Subtle native GDI overlay. The source is one opaque black pixel, scaled
     /// by AlphaBlend; no new runtime or persistent bitmap is required.
     pub fn dim(&self, bounds: RECT) {
@@ -579,6 +611,17 @@ fn decode_art(bytes: &[u8], matte: Option<u32>) -> image::ImageResult<Artwork> {
         }
     }
     Ok(Artwork { width: width as i32, height: height as i32, pixels })
+}
+
+#[cfg(test)]
+#[test]
+fn embedded_account_icons_decode() {
+    for bytes in ACCOUNT_ICONS {
+        let image = decode_art(bytes, Some(PANEL)).unwrap();
+        assert!(image.width > 0 && image.height > 0);
+        assert!(image.width.max(image.height) <= 256);
+        assert_eq!(image.pixels.len(), (image.width * image.height * 4) as usize);
+    }
 }
 
 #[cfg(test)]

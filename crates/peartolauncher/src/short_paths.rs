@@ -112,7 +112,7 @@ fn short_root_opens_the_same_directory_and_releases_its_letter() {
     let file = root.join("probe.txt");
     fs::create_dir(&root).unwrap();
     fs::write(&file, b"same file").unwrap();
-    let first = ShortRoot::acquire(&root).expect("lettera privata Windows non disponibile");
+    let first = ShortRoot::acquire(&root).expect("Private Windows drive letter unavailable");
     let second = ShortRoot::acquire(&root).unwrap();
     assert!(Arc::ptr_eq(&first, &second));
     assert!(first.path(&file).as_os_str().encode_wide().count() < 24);

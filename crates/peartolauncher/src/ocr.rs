@@ -76,7 +76,7 @@ fn ocr_variants_use_the_matching_verified_files() {
         for use_dspark in [false, true] {
             let paths: Vec<_> = variant.files(use_dspark).map(|(flag, id)| {
                 let entry = entries.iter().find(|entry| entry.id == id).unwrap();
-                let [file] = entry.files.as_slice() else { panic!("file OCR non univoco: {id}") };
+                let [file] = entry.files.as_slice() else { panic!("OCR file is not unique: {id}") };
                 assert!(file.bytes > 0 && file.sha256.len() == 64);
                 if flag == "--mmproj" { assert_eq!(file.name, "mmproj-model-f16-4x.gguf"); }
                 else { assert!(file.name.ends_with(&format!("-{}.gguf", variant.name))); }
@@ -172,7 +172,7 @@ fn ensure_sdk(root: &Path, entry: &Entry, stamp: u128, cancel: &Arc<AtomicBool>,
     if python.is_file() {
         return Ok(python);
     }
-    let _ = tx.send(Event::Phase("Installazione del componente documenti…"));
+    let _ = tx.send(Event::Phase("Installing the document component…"));
     let stage = root.join(format!(".ocr-{stamp:x}"));
     fs::create_dir(&stage)?;
     let (setup_tx, setup_rx) = mpsc::channel();
@@ -192,12 +192,12 @@ fn ensure_sdk(root: &Path, entry: &Entry, stamp: u128, cancel: &Arc<AtomicBool>,
 
 fn convert(root: &Path, entry: &Entry, input: &Path, cancel: &Arc<AtomicBool>, tx: &Sender<Event>) -> Result<Exports> {
     if !valid_input(input) {
-        return Err("Scegli un documento PDF o un’immagine PNG, JPG o JPEG.".into());
+        return Err("Choose a PDF document or a PNG, JPG, or JPEG image.".into());
     }
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let python = ensure_sdk(root, entry, stamp, cancel, tx)?;
     if cancel.load(Ordering::Relaxed) {
-        return Err("Conversione annullata.".into());
+        return Err("Conversion canceled.".into());
     }
     let work = root.join("Temp/minicpm-ocr").join(format!("{stamp:x}"));
     storage::managed_dir(root, work.parent().unwrap())?;
@@ -231,28 +231,28 @@ fn ensure_layout(root: &Path, python: &Path, assets: &Path, cancel: &Arc<AtomicB
             cancel: cancel.clone(),
         };
         let (download_tx, _download_rx) = mpsc::channel();
-        let _ = tx.send(Event::Phase("Scaricamento del modello di impaginazione…"));
+        let _ = tx.send(Event::Phase("Downloading the layout model…"));
         for attempt in 1..=4 {
             match storage::transfer_with_timeout(&request, &download_tx, Duration::from_secs(120)) {
                 Ok(()) => break,
                 Err(error) => {
                     let _ = writeln!(log, "PP-DocLayoutV3: tentativo {attempt}/4: {error}");
                     if cancel.load(Ordering::Relaxed) {
-                        return Err("Conversione annullata.".into());
+                        return Err("Conversion canceled.".into());
                     }
                     if attempt == 4 {
-                        return Err("Download del modello di impaginazione interrotto. Premi Converti per riprovare.".into());
+                        return Err("Layout model download interrupted. Select Convert to try again.".into());
                     }
-                    let _ = tx.send(Event::Phase("Connessione interrotta. Ripresa del download…"));
+                    let _ = tx.send(Event::Phase("Connection interrupted. Resuming download…"));
                     std::thread::sleep(Duration::from_secs(attempt));
                 }
             }
         }
     }
     if cancel.load(Ordering::Relaxed) {
-        return Err("Conversione annullata.".into());
+        return Err("Conversion canceled.".into());
     }
-    let _ = tx.send(Event::Phase("Installazione del modello di impaginazione…"));
+    let _ = tx.send(Event::Phase("Installing the layout model…"));
     let mut command = Command::new(python);
     command.current_dir(assets).envs(workspace::app_environment(root, ID)?)
         .stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log.try_clone()?)
@@ -261,11 +261,11 @@ fn ensure_layout(root: &Path, python: &Path, assets: &Path, cancel: &Arc<AtomicB
     workspace::run_setup(&mut command, cancel).map_err(|error| {
         let _ = writeln!(log, "PP-DocLayoutV3: {error}");
         std::io::Error::other(if cancel.load(Ordering::Relaxed) {
-            "Conversione annullata.".into()
-        } else { format!("Preparazione del modello di impaginazione non riuscita. Consulta {LOG}.") })
+            "Conversion canceled.".into()
+        } else { format!("Could not prepare the layout model. See {LOG}.") })
     })?;
     if !layout_ready(&layout) {
-        return Err(format!("Modello di impaginazione incompleto. Consulta {LOG}.").into());
+        return Err(format!("Incomplete layout model. See {LOG}.").into());
     }
     remove_layout_archive(&archive, log);
     Ok(layout)
@@ -275,7 +275,7 @@ fn remove_layout_archive(archive: &Path, mut log: &fs::File) {
     if let Err(error) = fs::remove_file(archive)
         && error.kind() != std::io::ErrorKind::NotFound
     {
-        let _ = writeln!(log, "PP-DocLayoutV3: archivio temporaneo non rimosso: {error}");
+        let _ = writeln!(log, "PP-DocLayoutV3: could not remove temporary archive: {error}");
     }
 }
 
@@ -292,7 +292,7 @@ fn convert_in(root: &Path, python: &Path, input: &Path, work: &Path, stamp: u128
     fs::create_dir(&stage)?;
     let log = OpenOptions::new().create(true).truncate(true).write(true).open(root.join("Logs").join(LOG))?;
     let layout = ensure_layout(root, python, &assets, cancel, tx, &log)?;
-    let _ = tx.send(Event::Phase("Conversione in corso…"));
+    let _ = tx.send(Event::Phase("Converting…"));
     let mut command = Command::new(python);
     command.current_dir(&assets).envs(workspace::app_environment(root, ID)?)
         .env("PATH", workspace::private_path([])?)
@@ -312,18 +312,18 @@ fn convert_in(root: &Path, python: &Path, input: &Path, work: &Path, stamp: u128
         .arg("--output").arg(stage.join(&names.0)).arg("--json").arg(stage.join(&names.1));
     if workspace::run_setup(&mut command, cancel).is_err() {
         return Err(if cancel.load(Ordering::Relaxed) {
-            "Conversione annullata.".into()
+            "Conversion canceled.".into()
         } else {
-            format!("Conversione non riuscita. Consulta {LOG}.").into()
+            format!("Conversion failed. See {LOG}.").into()
         });
     }
     let json: serde_json::Value = serde_json::from_reader(fs::File::open(stage.join(&names.1))?)?;
     let pages = json["pages_done"].as_u64().unwrap_or(0);
     if pages == 0 || json["status"] != "Success" || !stage.join(&names.0).is_file() {
-        return Err(format!("Conversione incompleta. Consulta {LOG}.").into());
+        return Err(format!("Conversion incomplete. See {LOG}.").into());
     }
     if cancel.load(Ordering::Relaxed) {
-        return Err("Conversione annullata.".into());
+        return Err("Conversion canceled.".into());
     }
     let published = outputs.join(format!("Documento-{stamp:x}"));
     fs::rename(stage, &published)?;

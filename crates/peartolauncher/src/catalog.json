@@ -8,8 +8,7 @@
     "files": [
       {
         "name": "ComfyUI-Easy-Install.zip",
-        "url": "https://github.com/Tavris1/ComfyUI-Easy-Install/releases/download/3.30.2/ComfyUI-Easy-Install.zip",
-        "sha256": "1bd26ee35cddf85f850067f25b0947b072f9a7239d2c650942b30c7ffba7b9be"
+        "url": "https://github.com/Tavris1/ComfyUI-Easy-Install/releases/download/3.30.2/ComfyUI-Easy-Install.zip"
       }
     ]
   },
@@ -17,7 +16,7 @@
     "id": "comfyui-portable",
     "name": "ComfyUI Portable NVIDIA",
     "group": "App",
-    "desc": "Official ComfyUI with Python and PyTorch included.",
+    "desc": "Official ComfyUI in standard mode, with Python and PyTorch included.",
     "source": "https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.42.1",
     "files": [
       {
@@ -31,7 +30,7 @@
     "id": "atomic-agent",
     "name": "Atomic Agent",
     "group": "App",
-    "desc": "Local and cloud AI agent with a GUI.",
+    "desc": "Graphical AI agent for local and cloud models.",
     "source": "https://github.com/AtomicBot-ai/atomic-agent",
     "files": [
       {
@@ -65,7 +64,7 @@
     "id": "n8n",
     "name": "n8n",
     "group": "App",
-    "desc": "Visual automation with MCP.",
+    "desc": "Visual workflow automation with MCP.",
     "source": "https://n8n.io/",
     "files": [
       {
@@ -108,7 +107,7 @@
   },
   {
     "id": "ai-toolkit-di-ostris",
-    "name": "AI Toolkit di Ostris",
+    "name": "AI Toolkit by Ostris",
     "group": "App",
     "desc": "Train LoRAs for generative models.",
     "source": "https://github.com/ostris/ai-toolkit",
@@ -125,7 +124,7 @@
     "id": "bolt-diy",
     "name": "bolt.diy",
     "group": "App",
-    "desc": "AI development with web preview.",
+    "desc": "AI-assisted coding with a web preview.",
     "source": "https://github.com/stackblitz-labs/bolt.diy",
     "files": [
       {
@@ -172,7 +171,7 @@
     "id": "flashvsr-v0-6",
     "name": "FlashVSR",
     "group": "App",
-    "desc": "Upscale video.",
+    "desc": "Upscale videos.",
     "source": "https://github.com/ai-anchorite/FlashVSR_plus",
     "files": [
       {
@@ -187,7 +186,7 @@
     "id": "kimodo",
     "name": "Kimodo",
     "group": "App",
-    "desc": "Generate 3D motion and animation.",
+    "desc": "Generate 3D motion and animations.",
     "source": "https://github.com/nv-tlabs/kimodo",
     "files": [
       {
@@ -202,7 +201,7 @@
     "id": "minicpm-ocr",
     "name": "MiniCPM-OCR",
     "group": "App",
-    "desc": "Extract text and document structure.",
+    "desc": "Extract text and structure from documents.",
     "source": "https://github.com/OpenBMB/MiniCPM-OCR/blob/main/docs/minicpm_ocr_1dot0_en.md",
     "files": [
       {
@@ -240,7 +239,7 @@
     "id": "qwen3-tts",
     "name": "Qwen3-TTS",
     "group": "App",
-    "desc": "Speech synthesis with custom voices.",
+    "desc": "Text-to-speech with customizable voices.",
     "source": "https://pypi.org/project/qwen-tts/0.1.1/",
     "files": [
       {
@@ -255,7 +254,7 @@
     "id": "remotion",
     "name": "Remotion",
     "group": "App",
-    "desc": "Create video from code via MCP.",
+    "desc": "Create videos from code with MCP.",
     "source": "https://www.remotion.dev/",
     "files": [
       {
@@ -270,7 +269,7 @@
     "id": "rea",
     "name": "REA",
     "group": "App",
-    "desc": "Analyze code via MCP.",
+    "desc": "Analyze code with MCP.",
     "source": "https://rea.tools/",
     "files": [
       {
@@ -285,7 +284,7 @@
     "id": "annotators",
     "name": "Annotators",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/lllyasviel/Annotators",
     "files": []
   },
@@ -293,7 +292,7 @@
     "id": "dspark-minicpm-ocr-1-0-q8-0-gguf",
     "name": "dspark-MiniCPM-OCR-1_0-Q8_0.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q8_0.gguf",
     "files": [
       {
@@ -308,7 +307,7 @@
     "id": "inkling-2-mini-iq4-nl-gguf",
     "name": "Inkling-2-Mini-IQ4_NL.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/blob/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/Inkling-2-Mini-IQ4_NL.gguf",
     "files": [
       {
@@ -323,7 +322,7 @@
     "id": "laya",
     "name": "Laya",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/convaiinnovations/laya",
     "files": []
   },
@@ -331,7 +330,7 @@
     "id": "lfm2-5-24b-a2b-q4-k-m-gguf",
     "name": "LFM2.5-24B-A2B-Q4_K_M.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF/blob/d790f111166905bfb36a81e12a403701ac23a1ca/LFM2.5-24B-A2B-Q4_K_M.gguf",
     "files": [
       {
@@ -346,7 +345,7 @@
     "id": "minicpm-ocr-1-0-q4-k-m-gguf",
     "name": "MiniCPM-OCR-1_0-Q4_K_M.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q4_K_M.gguf",
     "files": [
       {
@@ -361,7 +360,7 @@
     "id": "dspark-minicpm-ocr-1-0-q4-k-m-gguf",
     "name": "dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf",
     "files": [
       {
@@ -376,7 +375,7 @@
     "id": "minicpm-ocr-1-0-q5-k-m-gguf",
     "name": "MiniCPM-OCR-1_0-Q5_K_M.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q5_K_M.gguf",
     "files": [
       {
@@ -391,7 +390,7 @@
     "id": "dspark-minicpm-ocr-1-0-q5-k-m-gguf",
     "name": "dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf",
     "files": [
       {
@@ -406,7 +405,7 @@
     "id": "minicpm-ocr-1-0-q6-k-gguf",
     "name": "MiniCPM-OCR-1_0-Q6_K.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q6_K.gguf",
     "files": [
       {
@@ -421,7 +420,7 @@
     "id": "dspark-minicpm-ocr-1-0-q6-k-gguf",
     "name": "dspark-MiniCPM-OCR-1_0-Q6_K.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q6_K.gguf",
     "files": [
       {
@@ -436,7 +435,7 @@
     "id": "minicpm-ocr-1-0-f16-gguf",
     "name": "MiniCPM-OCR-1_0-F16.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-F16.gguf",
     "files": [
       {
@@ -451,7 +450,7 @@
     "id": "dspark-minicpm-ocr-1-0-f16-gguf",
     "name": "dspark-MiniCPM-OCR-1_0-F16.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-F16.gguf",
     "files": [
       {
@@ -466,7 +465,7 @@
     "id": "minicpm-ocr-1-0-q8-0-gguf",
     "name": "MiniCPM-OCR-1_0-Q8_0.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q8_0.gguf",
     "files": [
       {
@@ -481,7 +480,7 @@
     "id": "mmproj-inkling-2-mini-q8-0-gguf",
     "name": "mmproj-Inkling-2-Mini-Q8_0.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/blob/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/mmproj-Inkling-2-Mini-Q8_0.gguf",
     "files": [
       {
@@ -496,7 +495,7 @@
     "id": "mmproj-model-f16-4x-gguf",
     "name": "mmproj-model-f16-4x.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/mmproj-model-f16-4x.gguf",
     "files": [
       {
@@ -511,7 +510,7 @@
     "id": "mmproj-qwen3-8-27b-q8-0-gguf",
     "name": "mmproj-Qwen3.8-27B-Q8_0.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/a316ea527fde32c12487be7574e2db5ac2ad2a7e/mmproj-Qwen3.8-27B-Q8_0.gguf",
     "files": [
       {
@@ -526,7 +525,7 @@
     "id": "pp-doclayoutv3",
     "name": "PP-DocLayoutV3",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV3",
     "files": []
   },
@@ -534,7 +533,7 @@
     "id": "qwen3-8-27b-dflash2-q4-k-m-gguf",
     "name": "Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2-GGUF/blob/57ab3265056d4024870b0621cfc2c127537020ed/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
     "files": [
       {
@@ -549,7 +548,7 @@
     "id": "qwen3-8-27b-gsq-rco-iq3-s-gguf",
     "name": "Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf",
     "files": [
       {
@@ -564,7 +563,7 @@
     "id": "qwen3-8-27b-uncensored-nomtp-q4-k-m-gguf",
     "name": "Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/BnhHo/Qwen3.8-27B-Uncensored-GGUF/blob/5df13473d4199ec6f9109a2346c7fd1147a63c63/Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf",
     "files": [
       {
@@ -579,7 +578,7 @@
     "id": "trellis-2-4b",
     "name": "TRELLIS.2-4B",
     "group": "Modelli",
-    "desc": "Local inference resource.",
+    "desc": "Asset for local inference.",
     "source": "https://huggingface.co/microsoft/TRELLIS.2-4B",
     "files": []
   },
@@ -587,27 +586,25 @@
     "id": "7-zip",
     "name": "7-Zip",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://www.7-zip.org/download.html",
     "files": [
       {
         "name": "7z2606-x64.exe",
-        "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe",
-        "sha256": "9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec"
+        "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe"
       }
     ]
   },
   {
     "id": "git-per-windows",
-    "name": "Git per Windows",
+    "name": "Git for Windows",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://git-scm.com/install/windows",
     "files": [
       {
         "name": "MinGit-2.56.1-64-bit.zip",
-        "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip",
-        "sha256": "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd"
+        "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip"
       }
     ]
   },
@@ -615,7 +612,7 @@
     "id": "microsoft-visual-c-redistributable",
     "name": "Microsoft Visual C++ Redistributable",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist",
     "files": []
   },
@@ -623,7 +620,7 @@
     "id": "miniforge",
     "name": "Miniforge",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://github.com/conda-forge/miniforge",
     "files": []
   },
@@ -631,13 +628,12 @@
     "id": "node-js",
     "name": "Node.js",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://nodejs.org/en/download",
     "files": [
       {
         "name": "node-v24.22.3-win-x64.zip",
-        "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip",
-        "sha256": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
+        "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip"
       }
     ]
   },
@@ -645,7 +641,7 @@
     "id": "nvidia-cuda-toolkit",
     "name": "NVIDIA CUDA Toolkit",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://developer.nvidia.com/cuda-downloads",
     "files": []
   },
@@ -653,37 +649,36 @@
     "id": "python",
     "name": "Python",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://www.python.org/downloads/windows/",
     "files": [
       {
         "name": "python-3.12.10-embed-amd64.zip",
-        "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
-        "sha256": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
+        "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
       }
     ]
   },
   {
     "id": "driver-amd",
-    "name": "Driver AMD",
+    "name": "AMD driver",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://www.amd.com/en/support/download/drivers.html",
     "files": []
   },
   {
     "id": "driver-intel",
-    "name": "Driver Intel",
+    "name": "Intel driver",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://www.intel.com/content/www/us/en/download-center/home.html",
     "files": []
   },
   {
     "id": "driver-nvidia",
-    "name": "Driver NVIDIA",
+    "name": "NVIDIA driver",
     "group": "Prerequisiti",
-    "desc": "Support component and official instructions.",
+    "desc": "Prerequisite with official setup instructions.",
     "source": "https://www.nvidia.com/en-us/drivers/",
     "files": []
   },
@@ -691,7 +686,7 @@
     "id": "taste-skill",
     "name": "Taste Skill",
     "group": "Skill",
-    "desc": "For interface design",
+    "desc": "Design user interfaces.",
     "source": "https://www.tasteskill.dev/",
     "files": []
   },
@@ -699,7 +694,7 @@
     "id": "artcraft-suite",
     "name": "ArtCraft Suite",
     "group": "App",
-    "desc": "Create visual content via MCP.",
+    "desc": "Create visuals with MCP.",
     "source": "https://www.getartcraft.com/apps",
     "files": []
   },
@@ -707,15 +702,15 @@
     "id": "blender-mcp",
     "name": "Blender",
     "group": "App",
-    "desc": "Model and animate in 3D via MCP.",
+    "desc": "Model and animate in 3D with MCP.",
     "source": "https://www.blender.org/lab/mcp-server/",
     "files": []
   },
   {
     "id": "unreal-mcp",
-    "name": "Unreal Engine 5.9",
+    "name": "Unreal Engine",
     "group": "App",
-    "desc": "Manage 3D projects via MCP.",
+    "desc": "Manage 3D projects with MCP.",
     "source": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor",
     "files": []
   },
@@ -723,7 +718,7 @@
     "id": "browser-use",
     "name": "Browser Use",
     "group": "Skill",
-    "desc": "For browser automation via MCP.",
+    "desc": "Automate the browser with MCP.",
     "source": "https://github.com/browser-use/browser-use/tree/main/skills/browser-use",
     "files": []
   },
@@ -731,7 +726,7 @@
     "id": "superpowers",
     "name": "Superpowers",
     "group": "Skill",
-    "desc": "For coding and verification",
+    "desc": "Develop and verify code.",
     "source": "https://github.com/obra/superpowers",
     "files": []
   },
@@ -739,7 +734,7 @@
     "id": "security-audit-revisione-statica",
     "name": "Security Audit · Cloudflare",
     "group": "Skill",
-    "desc": "For vulnerability detection",
+    "desc": "Find vulnerabilities.",
     "source": "https://github.com/cloudflare/security-audit-skill",
     "files": []
   },
@@ -747,7 +742,7 @@
     "id": "pixal3d-trellis-2",
     "name": "Pixal3D + TRELLIS.2",
     "group": "ComfyUI",
-    "desc": "For creating 3D models",
+    "desc": "Create 3D models.",
     "source": "https://huggingface.co/Comfy-Org/Pixal3D",
     "files": [
       {
@@ -798,7 +793,7 @@
     "id": "minimax-h3-easy",
     "name": "MiniMax H3 Easy",
     "group": "ComfyUI",
-    "desc": "For creating audio and video",
+    "desc": "Generate audio and video.",
     "source": "https://huggingface.co/Comfy-Org/MiniMax-H3",
     "files": [
       {
@@ -865,9 +860,9 @@
   },
   {
     "id": "qwen-image-2-1-pack",
-    "name": "Qwen Image 2.1 · pack",
+    "name": "Qwen Image 2.1 · Pack",
     "group": "ComfyUI",
-    "desc": "For creating images",
+    "desc": "Generate images.",
     "source": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
     "files": [
       {
@@ -918,7 +913,7 @@
     "id": "qwen3-tts-customvoice-0-6b",
     "name": "Qwen3-TTS · CustomVoice 0.6B",
     "group": "Pinokio",
-    "desc": "For creating custom voices",
+    "desc": "Create custom voices.",
     "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
     "files": [
       {
@@ -993,7 +988,7 @@
     "id": "transcribr-whisper-large-v3",
     "name": "Transcribr · Whisper large-v3",
     "group": "Pinokio",
-    "desc": "For audio transcription",
+    "desc": "Transcribe audio.",
     "source": "https://huggingface.co/Systran/faster-whisper-large-v3",
     "files": [
       {

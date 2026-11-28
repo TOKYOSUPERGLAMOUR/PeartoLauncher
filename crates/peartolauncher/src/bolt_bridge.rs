@@ -197,17 +197,17 @@ impl Bridge {
         };
         state.update_servers(crate::mcp::bolt_servers(root, config));
         let mut random = [0u8; 32];
-        getrandom::fill(&mut random).map_err(|_| "Chiave Bolt non disponibile")?;
+        getrandom::fill(&mut random).map_err(|_| "Bolt key unavailable")?;
         let key = random
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<Vec<_>>()
             .join("");
-        let server = Server::http("127.0.0.1:0").map_err(|_| "Bridge Bolt non disponibile")?;
+        let server = Server::http("127.0.0.1:0").map_err(|_| "Bolt bridge unavailable")?;
         let address = server
             .server_addr()
             .to_ip()
-            .ok_or("Porta Bolt non disponibile")?;
+            .ok_or("Bolt port unavailable")?;
         let client = reqwest::blocking::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -245,7 +245,7 @@ impl Bridge {
                     };
                     if worker.active.fetch_add(1, Ordering::AcqRel) >= 12 {
                         worker.active.fetch_sub(1, Ordering::AcqRel);
-                        error(req, 503, "Bridge occupato");
+                        error(req, 503, "Bridge is busy");
                         continue;
                     }
                     let context = worker.clone();
@@ -340,12 +340,12 @@ fn cors_origin() -> Header {
 fn handle(mut req: Request, c: &Context) {
     let origin = header(&req, "Origin");
     if origin.is_some_and(|origin| origin != BOLT_ORIGIN) {
-        error(req, 403, "Origine non autorizzata");
+        error(req, 403, "Unauthorized origin");
         return;
     }
     let bolt_config = req.url() == BOLT_CONFIG;
     if bolt_config && origin != Some(BOLT_ORIGIN) {
-        error(req, 403, "Origine Bolt richiesta");
+        error(req, 403, "Bolt origin required");
         return;
     }
     if bolt_config && req.method() == &Method::Options && !c.stop.load(Ordering::Acquire) {
@@ -361,7 +361,7 @@ fn handle(mut req: Request, c: &Context) {
     }
     let auth = header(&req, "Authorization").unwrap_or("");
     if c.stop.load(Ordering::Acquire) || !equal(auth, &format!("Bearer {}", c.key)) {
-        error(req, 401, "Autenticazione locale richiesta");
+        error(req, 401, "Local authentication required");
         return;
     }
     if bolt_config && req.method() == &Method::Get {
@@ -425,7 +425,7 @@ fn handle(mut req: Request, c: &Context) {
             handle_mcp(req, &server);
             return;
         }
-        error(req, 404, "MCP non disponibile");
+        error(req, 404, "MCP unavailable");
         return;
     }
     if req.method() == &Method::Get && req.url() == "/v1/models" {
@@ -437,7 +437,7 @@ fn handle(mut req: Request, c: &Context) {
         return;
     }
     if req.method() != &Method::Post || req.url() != "/v1/chat/completions" {
-        error(req, 404, "Rotta non supportata");
+        error(req, 404, "Unsupported route");
         return;
     }
     let mut bytes = Vec::new();
@@ -449,11 +449,11 @@ fn handle(mut req: Request, c: &Context) {
         .is_err()
         || bytes.len() > LIMIT
     {
-        error(req, 400, "Richiesta non valida");
+        error(req, 400, "Invalid request");
         return;
     }
     let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
-        error(req, 400, "JSON non valido");
+        error(req, 400, "Invalid JSON");
         return;
     };
     let model = body["model"].as_str().and_then(|id| {
@@ -467,7 +467,7 @@ fn handle(mut req: Request, c: &Context) {
             .cloned()
     });
     let Some(m) = model else {
-        error(req, 400, "Modello non disponibile");
+        error(req, 400, "Model unavailable");
         return;
     };
     match c
@@ -491,7 +491,7 @@ fn handle(mut req: Request, c: &Context) {
             let len = r.content_length().and_then(|n| usize::try_from(n).ok());
             let _ = req.respond(Response::new(status, headers, r, len, None));
         }
-        Err(_) => error(req, 502, "Backend del modello non raggiungibile"),
+        Err(_) => error(req, 502, "Could not reach the model backend"),
     }
 }
 
@@ -523,10 +523,10 @@ fn skill_result(body: &Value, skills: &BTreeMap<String, String>) -> Option<Value
             {
                 Some(text) => json!({"content":[{"type":"text","text":text}]}),
                 None => {
-                    json!({"isError":true,"content":[{"type":"text","text":"Skill non disponibile"}]})
+                    json!({"isError":true,"content":[{"type":"text","text":"Skill unavailable"}]})
                 }
             },
-            _ => json!({"isError":true,"content":[{"type":"text","text":"Tool non disponibile"}]}),
+            _ => json!({"isError":true,"content":[{"type":"text","text":"Tool unavailable"}]}),
         },
         _ => {
             return Some(
@@ -543,11 +543,11 @@ fn handle_skills(mut req: Request, skills: &BTreeMap<String, String>) {
     }
     let mut bytes = Vec::new();
     if req.as_reader().take(65537).read_to_end(&mut bytes).is_err() || bytes.len() > 65536 {
-        error(req, 400, "Richiesta MCP non valida");
+        error(req, 400, "Invalid MCP request");
         return;
     }
     let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
-        error(req, 400, "JSON MCP non valido");
+        error(req, 400, "Invalid MCP JSON");
         return;
     };
     if let Some(result) = skill_result(&body, skills) {
@@ -933,11 +933,11 @@ fn handle_mcp(mut req: Request, server: &Connection) {
     }
     let mut bytes = Vec::new();
     if req.as_reader().take(65537).read_to_end(&mut bytes).is_err() || bytes.len() > 65536 {
-        error(req, 400, "Richiesta MCP non valida");
+        error(req, 400, "Invalid MCP request");
         return;
     }
     let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
-        error(req, 400, "JSON MCP non valido");
+        error(req, 400, "Invalid MCP JSON");
         return;
     };
     if body.get("id").is_none() {
@@ -955,14 +955,14 @@ fn handle_mcp(mut req: Request, server: &Connection) {
             let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
             server.operation(method, params)
         }
-        _ => Err("Metodo MCP non supportato".into()),
+        _ => Err("Unsupported MCP method".into()),
     };
     match result {
         Ok(data) => reply(req, 200, json!({"jsonrpc":"2.0","id":id,"result":data})),
         Err(_) => reply(
             req,
             200,
-            json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":"Operazione MCP non riuscita; verifica il server in PeartoLauncher"}}),
+            json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":"MCP operation failed. Check the server in PeartoLauncher."}}),
         ),
     }
 }

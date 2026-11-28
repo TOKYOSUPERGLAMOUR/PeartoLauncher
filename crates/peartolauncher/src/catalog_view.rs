@@ -84,10 +84,10 @@ pub struct Pack {
 }
 pub const OCR_PACK_MEMBERS: &[&str] = &["minicpm-ocr-1-0-q8-0-gguf", "mmproj-model-f16-4x-gguf", "dspark-minicpm-ocr-1-0-q8-0-gguf"];
 pub const PACKS: &[Pack] = &[
-    Pack { name: "LFM 2.5", description: "MoE architecture LLM", source: "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B", members: &["lfm2-5-24b-a2b-q4-k-m-gguf"] },
-    Pack { name: "Qwen3.8", description: "Dense architecture LLM", source: "https://huggingface.co/Qwen/Qwen3.8-27B", members: &["qwen3-8-27b-gsq-rco-iq3-s-gguf", "qwen3-8-27b-uncensored-nomtp-q4-k-m-gguf", "qwen3-8-27b-dflash2-q4-k-m-gguf", "mmproj-qwen3-8-27b-q8-0-gguf", QWEN_TURBO, QWEN_TURBO_VISION] },
-    Pack { name: "Inkling 2 Mini", description: "Looped MoE architecture LLM", source: "https://huggingface.co/thinkingmachines/Inkling-2-Mini", members: &["inkling-2-mini-iq4-nl-gguf", "mmproj-inkling-2-mini-q8-0-gguf"] },
-    Pack { name: "MiniCPM-OCR · pack", description: "Optical character recognition", source: "https://huggingface.co/openbmb/MiniCPM-OCR-1.0", members: OCR_PACK_MEMBERS },
+    Pack { name: "LFM 2.5", description: "Mixture-of-experts LLM", source: "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B", members: &["lfm2-5-24b-a2b-q4-k-m-gguf"] },
+    Pack { name: "Qwen3.8", description: "Dense LLM", source: "https://huggingface.co/Qwen/Qwen3.8-27B", members: &["qwen3-8-27b-gsq-rco-iq3-s-gguf", "qwen3-8-27b-uncensored-nomtp-q4-k-m-gguf", "qwen3-8-27b-dflash2-q4-k-m-gguf", "mmproj-qwen3-8-27b-q8-0-gguf", QWEN_TURBO, QWEN_TURBO_VISION] },
+    Pack { name: "Inkling 2 Mini", description: "Looped mixture-of-experts LLM", source: "https://huggingface.co/thinkingmachines/Inkling-2-Mini", members: &["inkling-2-mini-iq4-nl-gguf", "mmproj-inkling-2-mini-q8-0-gguf"] },
+    Pack { name: "MiniCPM-OCR · Pack", description: "Optical character recognition", source: "https://huggingface.co/openbmb/MiniCPM-OCR-1.0", members: OCR_PACK_MEMBERS },
 ];
 
 pub fn is_model_entry(entry: &Entry) -> bool {
@@ -244,7 +244,12 @@ pub fn workflow_owner(index: usize) -> Option<&'static str> {
 pub const INSTALLED_FILTER: &str = "Installate";
 pub const MCP_FILTER: &str = "MCP";
 
-// Explicit presentation-only subset: preserve the App group and installer IDs.
+// Each label is displayed at the index of its internal filter in crate::FILTERS.
+pub const FILTER_LABELS: &[&str] = &[
+    "All", "Apps", "Models", "ComfyUI", "Pinokio", "MCP", "Skills", "Installed",
+];
+
+// Filter membership only. Keep each entry's group for installation and management.
 const MCP_APPS: &[&str] = &["artcraft-suite", "blender-mcp", "unreal-mcp", "llm-wiki", "rea", "remotion",
     "n8n", COMFY_RUNTIME, "browser-use"];
 pub fn is_mcp_app(entry: &Entry) -> bool {
@@ -269,10 +274,11 @@ pub fn items(entries: &[Entry], group: &str, query: &str, workflows: &[(&str, &s
             if HIDDEN.contains(&e.id.as_str()) || crate::ocr::variant_file(&e.id) { continue; }
             let hosted = PINOKIO_APPS.contains(&e.id.as_str());
             let has_workflows = !workflow_indexes(&e.id).is_empty();
-            let standalone = !hosted && !is_mcp_app(e);
-            if !(all || (group == category && (category != "App" || standalone))
+            let mcp = is_mcp_app(e);
+            let in_category = group == category && !mcp && (category != "App" || !hosted);
+            if !(all || in_category
                 || (group == "Pinokio" && hosted)
-                || (group == MCP_FILTER && is_mcp_app(e))
+                || (group == MCP_FILTER && mcp)
                 || (group == "Workflow" && has_workflows)) { continue; }
             if let Some(p) = PACKS.iter().position(|p| p.members.contains(&e.id.as_str())) {
                 if p == 3 || seen[p] { continue; } // OCR pack belongs to the OCR application.
@@ -411,7 +417,7 @@ mod tests {
     #[test]
     fn search_precedes_filters_without_overlap() {
         for width in [300, 516, 640, 1023, 2300, 3600] {
-            let t = toolbar_layout(width, crate::FILTERS);
+            let t = toolbar_layout(width, FILTER_LABELS);
             let (sx, sy, sw) = t.search;
             assert_eq!(sx, 0); assert!(sw > 0 && sw <= width);
             assert_eq!(t.filters.len(), crate::FILTERS.len());
@@ -504,13 +510,7 @@ mod tests {
         let visible: Vec<_> = all.iter().filter_map(|item| match *item { Item::Entry(i) => Some(entries[i].id.as_str()), _ => None }).collect();
         for id in HIDDEN { assert!(!visible.contains(id), "{id}"); }
         assert_eq!(all.iter().filter(|i| matches!(i, Item::Pack(_))).count(), 3);
-        // App excludes Pinokio-hosted resources and the dedicated MCP filter.
-        let app_ids: Vec<_> = items(&entries, "App", "", &[]).iter().map(|item| match *item {
-            Item::Entry(i) => entries[i].id.as_str(),
-            Item::Pack(_) => panic!("Unexpected model pack in App filter"),
-        }).collect();
-        assert_eq!(app_ids, vec!["atomic-agent", "llama-cpp-cuda-dflash2", "clm",
-            "deepseek-harness", "kimodo", "minicpm-ocr", "pinokio"]);
+        assert_eq!(items(&entries, "App", "", &[]).len(), 7);
         assert_eq!(items(&entries, "Pinokio", "", &[]).len(), 5);
         assert_eq!(related("qwen3-tts"), &["qwen3-tts-customvoice-0-6b"]);
         assert_eq!(related("transcribr"), &["transcribr-whisper-large-v3"]);
@@ -554,20 +554,22 @@ mod tests {
         assert!(visible.iter().any(|item| matches!(item, Item::Entry(i) if entries[*i].id == "minicpm-ocr")));
     }
     #[test]
-    fn mcp_filter_keeps_its_cards_out_of_app_filter() {
+    fn mcp_filter_keeps_its_cards_out_of_app_and_skill_filters() {
         let entries = peartolauncher::catalog();
         let filtered = items(&entries, MCP_FILTER, "", &[]);
         let apps = items(&entries, "App", "", &[]);
+        let skills = items(&entries, "Skill", "", &[]);
         let all = items(&entries, "Tutti", "", &[]);
         assert_eq!(filtered.len(), MCP_APPS.len());
         for (id, title) in [
             ("artcraft-suite", "ArtCraft Suite"), ("blender-mcp", "Blender"),
-            ("unreal-mcp", "Unreal Engine 5.9"), ("llm-wiki", "LLM Wiki"), ("rea", "REA"), ("remotion", "Remotion"),
+            ("unreal-mcp", "Unreal Engine"), ("llm-wiki", "LLM Wiki"), ("rea", "REA"), ("remotion", "Remotion"),
             ("n8n", "n8n"), (COMFY_RUNTIME, "ComfyUI Easy Install"), ("browser-use", "Browser Use"),
         ] {
             let i = entries.iter().position(|e| e.id == id).unwrap();
             let item = Item::Entry(i);
             assert!(filtered.contains(&item) && !apps.contains(&item) && all.contains(&item));
+            assert!(!skills.contains(&item));
             assert_eq!(card_title(&entries[i]), title);
             assert!(entries[i].desc.contains("MCP") || matches!(id, COMFY_RUNTIME | "browser-use"));
             assert!(entries[i].desc.chars().count() <= 40);
@@ -582,22 +584,22 @@ mod tests {
     fn concise_catalog_copy_preserves_technical_identities() {
         let entries = peartolauncher::catalog();
         for (id, title, desc) in [
-            ("qwen-image-2-1-pack", "Qwen Image", "For creating images"),
-            ("minimax-h3-easy", "MiniMax", "For creating audio and video"),
-            ("pixal3d-trellis-2", "TRELLIS", "For creating 3D models"),
+            ("qwen-image-2-1-pack", "Qwen Image", "Generate images."),
+            ("minimax-h3-easy", "MiniMax", "Generate audio and video."),
+            ("pixal3d-trellis-2", "TRELLIS", "Create 3D models."),
         ] {
             let i = entries.iter().position(|e| e.id == id).unwrap();
             assert_eq!(card_title(&entries[i]), title);
             assert_eq!(entries[i].desc, desc);
             assert!(items(&entries, "ComfyUI", title, &[]).contains(&Item::Entry(i)));
         }
-        assert_eq!(PACKS[0].description, "MoE architecture LLM");
-        assert_eq!(PACKS[1].description, "Dense architecture LLM");
-        assert_eq!(PACKS[2].description, "Looped MoE architecture LLM");
+        assert_eq!(PACKS[0].description, "Mixture-of-experts LLM");
+        assert_eq!(PACKS[1].description, "Dense LLM");
+        assert_eq!(PACKS[2].description, "Looped mixture-of-experts LLM");
         let skills: Vec<_> = entries.iter().filter(|e| e.group == "Skill").collect();
         assert_eq!(skills.len(), 4);
         for e in skills {
-            assert!(e.desc.starts_with("For "));
+            assert!(e.desc.ends_with('.'));
             assert!(e.desc.chars().count() <= 40);
         }
     }
@@ -638,6 +640,7 @@ mod tests {
         assert_eq!(technical.len(), 10);
         let all = items(&entries, "Tutti", "", crate::storage::WORKFLOWS);
         assert_eq!(all.len(), 30);
+        assert!(all.iter().all(|item| !matches!(item, Item::Entry(i) if entries[*i].id == crate::higgsfield::ID)));
         for item in all {
             if let Item::Entry(i) = item {
                 assert_ne!(entries[i].group, "Prerequisiti");

@@ -97,7 +97,7 @@ fn mcp_document(
     registry: Vec<crate::mcp::SharedServer>,
 ) -> Value {
     let servers: serde_json::Map<String, Value> = registry.into_iter().filter_map(|row| {
-        if !row.enabled { return None; }
+        if !row.enabled || row.name == crate::higgsfield::ID { return None; }
         let mut payload = row.payload.ok()?;
         if payload.get("cwd").is_some() {
             payload = json!({
@@ -163,18 +163,18 @@ pub fn run_stdio(root: &Path, name: &str) -> Result<(), String> {
     crate::skills::checked(root, &path)?;
     let config = crate::storage::read_config(&path).map_err(|error| error.to_string())?;
     let entry = crate::mcp::shared_registry(root, &config).into_iter()
-        .find(|row| row.name == name && row.enabled).ok_or("MCP disattivato o assente")?;
+        .find(|row| row.name == name && row.enabled).ok_or("MCP is disabled or missing")?;
     let payload = entry.payload?;
-    let cwd = payload["cwd"].as_str().ok_or("Cartella di lavoro MCP assente")?;
-    let program = payload["command"].as_str().ok_or("Eseguibile MCP assente")?;
+    let cwd = payload["cwd"].as_str().ok_or("Missing MCP working directory")?;
+    let program = payload["command"].as_str().ok_or("Missing MCP executable")?;
     let mut command = Command::new(program);
     command.current_dir(cwd).creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
     if let Some(args) = payload["args"].as_array() {
-        for arg in args { command.arg(arg.as_str().ok_or("Argomento MCP non valido")?); }
+        for arg in args { command.arg(arg.as_str().ok_or("Invalid MCP argument")?); }
     }
     if let Some(env) = payload["env"].as_object() {
-        for (key, value) in env { command.env(key, value.as_str().ok_or("Ambiente MCP non valido")?); }
+        for (key, value) in env { command.env(key, value.as_str().ok_or("Invalid MCP environment")?); }
     }
     crate::workspace::run_setup(&mut command, &AtomicBool::new(false)).map_err(|error| error.to_string())
 }

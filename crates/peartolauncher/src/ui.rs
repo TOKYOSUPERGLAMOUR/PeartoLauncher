@@ -30,6 +30,25 @@ fn app_tab_bounds(x: i32, width: i32) -> (RECT, RECT, RECT) {
 // Activity service cards share the download queue scroll viewport.
 const SERVICE_CARD_HEIGHT: i32 = 136;
 const SERVICE_CARD_GAP: i32 = 16;
+
+struct InstallationCard {
+    title: String,
+    status: String,
+    log: Option<Action>,
+    cancel: Option<Action>,
+}
+
+impl InstallationCard {
+    fn background(title: &str, status: &str, log: Option<&str>) -> Self {
+        Self {
+            title: title.into(),
+            status: status.into(),
+            log: log.map(|name| Action::LogFile(Some(name.into()))),
+            cancel: None,
+        }
+    }
+}
+
 fn service_grid(width: i32, height: i32) -> (usize, i32, usize) {
     let columns = if width >= 760 { 2 } else { 1 };
     let card_width = (width - (columns - 1) * SERVICE_CARD_GAP).max(1) / columns;
@@ -51,13 +70,15 @@ const SETTINGS_ACCOUNT_HEIGHT: i32 = 122;
 const SETTINGS_MODEL_HEIGHT: i32 = 66;
 const SETTINGS_RECOVERY_HEIGHT: i32 = 48;
 const CLOUD_AGENT_CARD_HEIGHT: i32 = 112;
+const ACCOUNT_ICON_SIZE: i32 = 80;
+const ACCOUNT_ICON_GUTTER: i32 = 16;
 fn settings_account_height(connected: bool) -> i32 {
     SETTINGS_ACCOUNT_HEIGHT + if connected { SETTINGS_MODEL_HEIGHT } else { 0 }
 }
 fn settings_account_top(_recovery: bool) -> i32 { SETTINGS_TOP }
 fn settings_end(recovery: bool, connected: bool) -> i32 {
     settings_account_top(recovery) + settings_account_height(connected)
-        + CLOUD_AGENT_CARD_HEIGHT * cloud_agents::AGENTS.len() as i32
+        + CLOUD_AGENT_CARD_HEIGHT * (cloud_agents::AGENTS.len() as i32 + 1)
         + if recovery { SETTINGS_RECOVERY_HEIGHT } else { 0 }
 }
 fn settings_max_scroll(h: i32, recovery: bool, connected: bool) -> i32 {
@@ -69,7 +90,7 @@ fn settings_account_action(pending: bool, connected: bool) -> (&'static str, Act
     } else if connected {
         ("Disconnect", Action::ChatGptLogout, 0)
     } else {
-        ("Continue with ChatGPT", Action::ChatGptLogin, 1)
+        ("Connect", Action::ChatGptLogin, 1)
     }
 }
 
@@ -82,7 +103,7 @@ struct CardStatus {
 impl CardStatus {
     fn from_job(index: usize, job: &Job) -> Self {
         if job.finished {
-            return Self { label: if job.request.cancel.load(Ordering::Relaxed) { "Cancelled" } else { "Error" }.into(), percent: None, retry: Some(index) };
+            return Self { label: if job.request.cancel.load(Ordering::Relaxed) { "Canceled" } else { "Error" }.into(), percent: None, retry: Some(index) };
         }
         let phase = if job.request.cancel.load(Ordering::Relaxed) { "Annullamento…" } else { &job.phase };
         let percent = if phase == "Download" { job.total.and_then(|t| catalog_status::percent(job.received,t)) } else { None };
@@ -92,6 +113,13 @@ impl CardStatus {
 
 fn box_field(c: &Canvas, r: RECT) {
     c.shape(r, 8, PANEL, LINE);
+}
+
+fn account_header(c: &Canvas, x: i32, y: i32, width: i32, icon: AccountIcon, title: &str, status: &str) {
+    let icon_x = x - ACCOUNT_ICON_SIZE - ACCOUNT_ICON_GUTTER;
+    c.account_icon(rect(icon_x, y + 11, ACCOUNT_ICON_SIZE, ACCOUNT_ICON_SIZE), icon);
+    c.label(title, x, y + 7, width, 30, 4, WHITE);
+    c.label(status, x, y + 37, width, 22, 1, MUTED);
 }
 
 impl App {
@@ -222,7 +250,7 @@ impl App {
             // Keep navigation and the transfer indicator visually distinct.
             let downloading = self.has_active_download();
             let installing = !downloading && self.has_active_installation();
-            for (i, label) in PAGES.iter().copied().chain(std::iter::once("Download")).enumerate() {
+            for (i, label) in PAGES.iter().copied().chain(std::iter::once("Downloads")).enumerate() {
                 let bounds = rect(10, (if compact { 12 } else { 51 }) + i as i32 * 43, side - 20, 38);
                 let active = i < PAGES.len() && self.page == i && self.selected.is_none();
                 let hover = contains(bounds, self.hover.0, self.hover.1);
@@ -325,7 +353,7 @@ impl App {
                     c.label("Backup preview", left, 88, right - left, 50, 5, WHITE);
                     c.label(&desc, left, 151, right - left, 34, 1, MUTED);
                     c.label(
-                        "Restoring replaces workspace settings and profiles.",
+                        "Restoring replaces the workspace settings and profiles.",
                         left,
                         193,
                         right - left,
@@ -502,14 +530,14 @@ impl App {
 
     fn catalog_screen(&mut self, c: &Canvas, left: i32, right: i32, h: i32) {
         let w = right - left;
-        let toolbar = catalog_view::toolbar_layout(w, FILTER_LABELS);
+        let toolbar = catalog_view::toolbar_layout(w, catalog_view::FILTER_LABELS);
         let (sx, sy, search_w) = toolbar.search;
         let sx = left + sx;
         let sh = catalog_view::SEARCH_HEIGHT;
         box_field(c, rect(sx, sy, search_w, sh));
         c.label("⌕", sx + 12, sy, 24, sh, 4, FAINT);
         if self.query.is_empty() {
-            c.label("Search catalog…", sx + 38, sy, search_w - 48, sh, 1, FAINT);
+            c.label("Search the catalog…", sx + 38, sy, search_w - 48, sh, 1, FAINT);
         } else if self.catalog_drawer_open() {
             c.label(&self.query, sx + 38, sy, search_w - 48, sh, 1, WHITE);
         }
@@ -518,7 +546,7 @@ impl App {
             action: Action::Search,
         });
         for (i, &(x, y, bw)) in toolbar.filters.iter().enumerate() {
-            self.button(c, rect(left + x, y, bw, 31), FILTER_LABELS[i], Action::Filter(i),
+            self.button(c, rect(left + x, y, bw, 31), catalog_view::FILTER_LABELS[i], Action::Filter(i),
                 if self.filter == i { 2 } else { 0 });
         }
         let grid = toolbar.bottom + 12;
@@ -538,7 +566,7 @@ impl App {
         if count == 0 {
             box_field(c, rect(left, grid, w, 110));
             let empty = if group == catalog_view::INSTALLED_FILTER && self.query.trim().is_empty() {
-                "No installed resources."
+                "No resources installed."
             } else { "No resources found." };
             c.center(empty, rect(left, grid, w, 110), 3, MUTED);
         }
@@ -885,8 +913,7 @@ impl App {
         // Corner controls are inserted before the cover hit: the first hit wins.
         let installed=self.catalog_item_installed(item);
         if let catalog_view::Item::Entry(i)=item {
-            if installed && catalog_view::is_mcp_app(&self.entries[i])
-                && (self.entries[i].id != additional_mcp::BROWSER || FILTERS.get(self.filter) != Some(&"Skill")) {
+            if installed && catalog_view::is_mcp_app(&self.entries[i]) {
                 let id=self.entries[i].id.as_str();
                 let (on,ready)=match id {
                     "rea" => (self.config.link_rea, mcp::rea_status(&self.root,&self.config).is_ok()),
@@ -1011,7 +1038,7 @@ impl App {
                 self.button(c, rect(left,y+4,(right-left).min(200),32), label, Action::Install(index), 0);
                 y += 40;
             } else if self.router_in_use() {
-                c.label("Context applies the next time the router starts.", left, y+2, right-left, 26, 0, MUTED);
+                c.label("The context size takes effect when the router next starts.", left, y+2, right-left, 26, 0, MUTED);
                 y += 30;
             }
             file_heading_y = y+12;
@@ -1021,7 +1048,7 @@ impl App {
             storage::destination(&self.root,&self.entries[i],&self.entries[i].files[f]).is_some_and(|path|
                 !path.is_file() && !self.jobs.iter().any(|j| !j.finished && j.request.path == path))
         });
-        c.label(if variants.is_empty() { "Individual files can also be selected." } else { "Model files" },left,file_heading_y,if show_pack {(right-left-165).max(0)} else {right-left},28,if variants.is_empty() {0} else {3},if variants.is_empty() {MUTED} else {WHITE});
+        c.label(if variants.is_empty() { "You can also select individual files." } else { "Model files" },left,file_heading_y,if show_pack {(right-left-165).max(0)} else {right-left},28,if variants.is_empty() {0} else {3},if variants.is_empty() {MUTED} else {WHITE});
         if show_pack { self.button(c,rect(right-154,file_heading_y,154,30),"Install pack",Action::QueuePack(p),1); }
         let files_top = file_heading_y+45;
         let end=files_top+pack_files.len() as i32*54;
@@ -1045,7 +1072,7 @@ impl App {
                     let path = storage::destination(&self.root,&e,&e.files[file_index]);
                     if let Some(folder) = path.and_then(|path| path.parent().map(Path::to_owned)) {
                         self.button(c,action_bounds,"Folder ↗",Action::OpenFolder(folder),0);
-                    } else { c.center("Installed",action_bounds,0,MUTED); }
+                    } else { c.center("Available",action_bounds,0,MUTED); }
                 } else if let Some(action)=action {
                     let action = if matches!(action, Action::Queue(..)) { Action::Queue(index, Some(file_index)) } else { action };
                     self.button(c,action_bounds,label,action,1);
@@ -1162,7 +1189,7 @@ impl App {
         if let Some(skill) = skills::find(&e.id) {
             let mut y=78;
             if skills::shared_status(&self.root,skill) == skills::Status::Conflict {
-                c.label("Skill copies conflict. Resolve file differences before syncing.",left,y,right-left,28,1,MUTED);
+                c.label("The skill copies conflict. Resolve the file differences before syncing.",left,y,right-left,28,1,MUTED);
                 y+=34;
             }
             return y;
@@ -1224,7 +1251,7 @@ impl App {
         // Retain file controls for multiple files, hidden entries and preparation.
         let show_files = self.resource_show_files(&e,has_card);
         if show_files {
-            c.label("File list",left,list_y,right-left,30,3,WHITE);
+            c.label("Files",left,list_y,right-left,30,3,WHITE);
             list_y += 36;
             if !has_card && e.files.len() > 1 {
                 self.button(c,rect(left,list_y,168,32),"Install pack",Action::Queue(index,None),1);
@@ -1340,7 +1367,7 @@ impl App {
         );
         c.label(&title, left, 107, right - left, 55, 5, WHITE);
         c.label(
-            "Specify a local executable, a web address, or both.",
+            "Enter a local executable, a web address, or both.",
             left,
             169,
             right - left,
@@ -1353,9 +1380,9 @@ impl App {
             "Name",
             "Program (.exe)",
             "Arguments",
-            "Working directory",
+            "Working folder",
             "Web address",
-            "Health check path",
+            "Path to verify",
             "Text or ConPTY",
         ]
         .into_iter()
@@ -1395,23 +1422,24 @@ impl App {
         let scroll = self.settings_scroll;
         let right_edge = right - 16;
         let w = right_edge - left;
-        let x = left + 16;
+        let x = left + 16 + ACCOUNT_ICON_SIZE + ACCOUNT_ICON_GUTTER;
         let r = right_edge - 16;
-        let inner = r - x;
+        let inner = (r - x).max(1);
         let viewport = rect(left, SETTINGS_TOP, w, height);
         let saved = c.clip(viewport);
         let hit_start = self.hits.len();
         let y=settings_account_top(!self.config_valid)-scroll;
         box_field(c,rect(left,y,w,settings_account_height(self.chatgpt.is_some())));
-        c.label("ChatGPT account",x,y+8,inner,30,4,WHITE);
-        let status=if self.chatgpt_rx.is_some(){"Authorizing in browser…".to_owned()}else if let Some(s)=&self.chatgpt{format!("{} · Connected",s.email())}else{"Not connected".into()};
-        c.label(&status,x,y+38,inner,24,1,MUTED);
+        let status=if self.chatgpt_rx.is_some(){"Authorizing in your browser…".to_owned()}else if let Some(s)=&self.chatgpt{format!("{} · Connected",s.email())}else{"Not connected".into()};
+        account_header(c, x, y, inner, AccountIcon::ChatGpt, "ChatGPT account", &status);
         let (label, action, style) = settings_account_action(self.chatgpt_rx.is_some(), self.chatgpt.is_some());
-        self.button(c,rect(x,y+70,190,32),label,action,style);
-        self.button(c,rect(x+200,y+70,105,32),"Usage ↗",Action::ChatGptUsage,0);
+        let usage_width = ((inner - 8) / 2).clamp(1, 105);
+        let button_width = (inner - usage_width - 8).clamp(1, 140);
+        self.button(c,rect(x,y+70,button_width,32),label,action,style);
+        self.button(c,rect(x+button_width+8,y+70,usage_width,32),"Usage ↗",Action::AccountUsage("https://chatgpt.com/settings/usage"),0);
         if let Some(service)=&self.chatgpt {
             let selected=service.connection().preferred_model(&self.config).map(|m|m.slug.clone());
-            let label=selected.unwrap_or_else(|| if self.config.chatgpt_default.is_empty() { "Automatic".into() } else { "Unavailable · select again".into() });
+            let label=selected.unwrap_or_else(|| if self.config.chatgpt_default.is_empty() { "Automatic".into() } else { "Unavailable · choose again".into() });
             c.label("Default model",x,y+116,inner,24,2,WHITE);
             self.button(c,rect(x,y+143,inner.min(380).max(1),32),&format!("{label}  ▾"),Action::ChatGptDefault,0);
         }
@@ -1420,37 +1448,58 @@ impl App {
             use cloud_agents::Operation::{Login, Logout, Open};
             let card = top + 8;
             box_field(c, rect(left, card, w, CLOUD_AGENT_CARD_HEIGHT - 8));
-            c.label(agent.title(), x, card + 6, inner, 30, 4, WHITE);
             let index = agent as usize;
             let connected = agent.connected(&self.root) && agent.executable(&self.root, &self.config).is_some();
             let session = self.cloud_agent_sessions[index].as_ref().map(|(_, operation)| *operation);
             let installing = self.cloud_agent_installs[index].is_some();
             let status = match (installing, session, connected) {
                 (true, _, _) => "Installing…",
-                (_, Some(Login), _) => "Signing in via browser…",
-                (_, Some(Logout), _) => "Disconnecting…",
+                (_, Some(Login), _) => "Signing in through your browser…",
+                (_, Some(Logout), _) => "Signing out…",
                 (_, Some(Open), _) => "Window open",
                 (_, _, true) => "Connected",
                 _ => "Not connected",
             };
-            c.label(status, x, card + 36, inner, 22, 1, MUTED);
-            let actions = if installing || session.is_some() {
+            let (icon, usage) = match agent {
+                cloud_agents::Agent::Claude => (AccountIcon::Claude, "https://claude.ai/settings/usage"),
+                cloud_agents::Agent::Grok => (AccountIcon::Grok, "https://grok.com/?_s=usage"),
+            };
+            account_header(c, x, card, inner, icon, agent.title(), status);
+            let mut actions = if installing || session.is_some() {
                 Vec::new()
             } else if connected {
                 vec![("Open", Action::CloudAgent(agent, Open)), ("Disconnect", Action::CloudAgent(agent, Logout))]
             } else {
                 vec![("Connect", Action::CloudAgent(agent, Login))]
             };
-            let count = (actions.len() as i32).max(1);
+            let usage_index = actions.len();
+            actions.push(("Usage ↗", Action::AccountUsage(usage)));
+            let count = actions.len() as i32;
             let button_width = ((inner - (count - 1) * 8) / count).clamp(1, 128);
             for (index, (label, action)) in actions.into_iter().enumerate() {
                 self.button(c, rect(x + index as i32 * (button_width + 8), card + 63, button_width, 32),
-                    label, action, u8::from(index == 0));
+                    label, action, u8::from(index == 0 && index != usage_index));
             }
             top += CLOUD_AGENT_CARD_HEIGHT;
         }
+        let card = top + 8;
+        box_field(c, rect(left, card, w, CLOUD_AGENT_CARD_HEIGHT - 8));
+        let connected = higgsfield::oauth::connected(&self.root);
+        let (status, label, action) = self.higgsfield_account(connected);
+        account_header(c, x, card, inner, AccountIcon::Higgsfield, "Higgsfield", status);
+        let show_toggle = connected && self.higgsfield_login.is_none();
+        let button_count = if show_toggle { 3 } else { 2 };
+        let button_width = ((inner - (button_count - 1) * 8) / button_count).clamp(1, 128);
+        self.button(c, rect(x, card + 63, button_width, 32), label, action, u8::from(!connected));
+        self.button(c, rect(x + button_width + 8, card + 63, button_width, 32), "Usage ↗",
+            Action::AccountUsage("https://higgsfield.ai/me/settings"), 0);
+        if show_toggle {
+            let label = if self.config.link_higgsfield { "Turn off MCP" } else { "Turn on MCP" };
+            self.button(c, rect(x + 2 * (button_width + 8), card + 63, button_width, 32), label, Action::LinkAgent(7), 0);
+        }
+        top += CLOUD_AGENT_CARD_HEIGHT;
         if !self.config_valid {
-            self.button(c, rect(x, top + 8, 184, 32), "Restore configuration…", Action::Restore, 0);
+            self.button(c, rect(left + 16, top + 8, 184, 32), "Restore configuration…", Action::Restore, 0);
         }
 
         c.restore(saved);
@@ -1476,6 +1525,16 @@ impl App {
         }
     }
 
+    fn higgsfield_account(&self, connected: bool) -> (&'static str, &'static str, Action) {
+        if self.higgsfield_login.is_some() {
+            ("Authorizing in your browser…", "Cancel", Action::HiggsfieldConnect)
+        } else if connected {
+            ("Connected", "Disconnect", Action::HiggsfieldDisconnect)
+        } else {
+            ("Not connected", "Connect", Action::HiggsfieldConnect)
+        }
+    }
+
     fn external_mcp_row(&mut self,c:&Canvas,left:i32,right:i32,mut at:i32,name:&str,label:&str,create:Option<Action>)->i32 {
         let spec=self.config.external_mcp.get(name).cloned();
         let ready=spec.as_ref().is_some_and(|s| external_mcp::validate(name,s).is_ok());
@@ -1484,7 +1543,7 @@ impl App {
         match spec {
             None => {
                 c.label("Not configured",left,at,right-left,24,1,MUTED); at+=30;
-                if let Some(action)=create { self.button(c,rect(left,at,160,31),"Set endpoint",action,1); at+=40; }
+                if let Some(action)=create { self.button(c,rect(left,at,160,31),"Set up endpoint",action,1); at+=40; }
             }
             Some(_) => {
                 let status=if ready { if on { "Enabled" } else { "Off" } } else { "Invalid configuration" };
@@ -1498,9 +1557,9 @@ impl App {
     }
 
     fn artcraft_rows(&mut self,c:&Canvas,left:i32,right:i32,mut at:i32)->i32 {
-        c.label("CLI setup",left,at,right-left,30,3,WHITE); at+=34;
+        c.label("CLI configuration",left,at,right-left,30,3,WHITE); at+=34;
         self.button(c,rect(left,at,116,31),"Detect CLI",Action::McpDetectArtcraft,0);
-        self.button(c,rect(left+126,at,116,31),"Select CLI",Action::McpCli(true),1);
+        self.button(c,rect(left+126,at,116,31),"Choose CLI",Action::McpCli(true),1);
         at+=42;
         let rows:Vec<(String,peartolauncher::ExternalMcp)>=self.config.external_mcp.iter().filter(|(name,spec)| external_mcp::is_artcraft(name, spec)).map(|(n,s)|(n.clone(),s.clone())).collect();
         if rows.is_empty() {
@@ -1511,10 +1570,10 @@ impl App {
         for (name,spec) in rows {
             let ready=external_mcp::validate(&name,&spec).is_ok();
             let on=spec.enabled;
-            c.label(&format!("{} · {}",name, if ready { if on {"enabled"} else {"disabled"} } else {"invalid"}),left,at,right-left,24,1,WHITE); at+=26;
+            c.label(&format!("{} · {}",name, if ready { if on {"enabled"} else {"off"} } else {"invalid"}),left,at,right-left,24,1,WHITE); at+=26;
             self.button(c,rect(left,at,104,31),"Check",Action::McpCheck(format!("ext-{name}")),0);
             if multiple {
-                self.button(c,rect(left+114,at,108,31),if on {"Disable"} else {"Enable"},Action::McpToggle(name.clone()),if on {0}else{1});
+                self.button(c,rect(left+114,at,108,31),if on {"Turn off"} else {"Enable"},Action::McpToggle(name.clone()),if on {0}else{1});
                 self.button(c,rect(left+232,at,110,31),"Remove",Action::McpRemove(name.clone()),0);
             }
             at+=40;
@@ -1549,14 +1608,14 @@ impl App {
                 at += 40;
             }
         } else if id == additional_mcp::N8N {
-            c.label("MCP n8n",left,at,w,30,3,WHITE); at+=36;
+            c.label("n8n MCP",left,at,w,30,3,WHITE); at+=36;
             self.button(c,rect(left,at,174,31),"Connect copied token",Action::McpN8nToken,0);
             if additional_mcp::has_n8n_token(&self.root) {
                 self.button(c,rect(left+184,at,140,31),"Check MCP",Action::McpCheck(id.into()),0);
             }
             at+=40;
         } else if id == additional_mcp::COMFY {
-            c.label("MCP ComfyUI",left,at,w,30,3,WHITE); at+=36;
+            c.label("ComfyUI MCP",left,at,w,30,3,WHITE); at+=36;
             if self.comfy_mcp_setup.is_some() {
                 c.label("Installing…",left,at,w,31,1,MUTED);
             } else if additional_mcp::comfy_installed(&self.root) {
@@ -1564,13 +1623,13 @@ impl App {
             }
             if self.comfy_mcp_setup.is_some() || additional_mcp::comfy_installed(&self.root) { at+=40; }
         } else if matches!(id,"rea"|"llm-wiki"|"remotion"|additional_mcp::BROWSER) {
-            c.label("MCP setup",left,at,w,30,3,WHITE); at+=36;
+            c.label("MCP configuration",left,at,w,30,3,WHITE); at+=36;
             self.button(c,rect(left,at,140,31),"Check MCP",Action::McpCheck(id.to_owned()),0);
             at+=40;
         } else if id=="blender-mcp" {
-            if self.blender_setup.is_some(){c.label("Installing",left,at,w,31,1,MUTED);at+=40;}
+            if self.blender_setup.is_some(){c.label("Installing…",left,at,w,31,1,MUTED);at+=40;}
             else {
-                self.button(c,rect(left,at,166,31),"Select Blender folder",Action::McpBlenderAuto,1);
+                self.button(c,rect(left,at,166,31),"Choose Blender folder",Action::McpBlenderAuto,1);
                 if let Some(exe)=self.config.external_mcp.get("blender").map(|s|s.blender_exe.clone()).filter(|s|!s.is_empty()) {
                     self.button(c,rect(left+176,at,130,31),"Open Blender",Action::OpenFile(PathBuf::from(exe)),0);
                 }
@@ -1597,8 +1656,8 @@ impl App {
             }
 
             if self.config.link_local {
-                c.label("Legacy local connection",left,at,w-184,31,1,MUTED);
-                self.button(c,rect(right-180,at,180,31),"Disable local",Action::LinkAgent(3),0);
+                c.label("Previous local connection",left,at,w-184,31,1,MUTED);
+                self.button(c,rect(right-180,at,180,31),"Disable local connection",Action::LinkAgent(3),0);
                 at+=40;
             }
         } else if id=="atomic-agent" {
@@ -1613,7 +1672,7 @@ impl App {
                 let worker=self.config.atomic_fusion_worker.clone();
                 c.label(&worker,left+w/3,at,w-w/3-110,31,2,WHITE);
                 self.button(c,rect(right-100,at,100,31),"Change ▾",Action::AtomicFusion(2),0); at+=36;
-                c.label(&format!("Worker context: {}K · change on model card",atomic_router::alias_context(&self.config,&worker)/1024),left,at,w,25,1,MUTED); at+=30;
+                c.label(&format!("Worker context: {}K · change in model details",atomic_router::alias_context(&self.config,&worker)/1024),left,at,w,25,1,MUTED); at+=30;
                 let output=self.config.fusion_output();
                 let effective=output.min(atomic_router::alias_context(&self.config,&worker)/2);
                 let settings=[
@@ -1630,11 +1689,41 @@ impl App {
         at+8
     }
 
-    fn service_cards(&mut self, c: &Canvas, left: i32, right: i32, rows_y: i32, top: i32, bottom: i32) {
+    fn installation_cards(&self, visible_jobs: &[usize]) -> Vec<InstallationCard> {
+        let mut cards: Vec<_> = visible_jobs.iter().filter_map(|&index| {
+            let job = &self.jobs[index];
+            if job.finished { return None; }
+            let entry = job.install.map(|i| &self.entries[i]);
+            let progress = job.total.and_then(|total| catalog_status::percent(job.received, total));
+            Some(InstallationCard {
+                title: entry.map_or_else(|| job.request.label.clone(), |entry| catalog_view::card_title(entry).into()),
+                status: catalog_status::phase_label(&job.phase, progress),
+                log: Some(Action::LogFile(entry.map(|entry| format!("{}-install.log", entry.id)))),
+                cancel: Some(Action::Cancel(index)),
+            })
+        }).collect();
+        if self.blender_setup.is_some() {
+            cards.push(InstallationCard::background("Blender MCP", "Installing…", Some("blender-mcp-install.log")));
+        }
+        if self.comfy_mcp_setup.is_some() {
+            cards.push(InstallationCard::background("ComfyUI MCP", "Installing…", Some("comfy-mcp-install.log")));
+        }
+        for agent in cloud_agents::AGENTS {
+            if self.cloud_agent_installs[agent as usize].is_some() {
+                cards.push(InstallationCard::background(agent.title(), "Installing…", None));
+            }
+        }
+        if let Some((entry, _)) = &self.preparing {
+            cards.push(InstallationCard::background(catalog_view::card_title(&self.entries[*entry]), "Preparing…", None));
+        }
+        cards
+    }
+
+    fn service_cards(&mut self, c: &Canvas, left: i32, right: i32, rows_y: i32, top: i32, bottom: i32, installing: Vec<InstallationCard>) {
         let (columns, card_width, _) = service_grid(right-left, SERVICE_CARD_HEIGHT);
-        if self.tabs.is_empty() {
+        if self.tabs.is_empty() && installing.is_empty() {
             box_field(c, rect(left, rows_y, right-left, 76));
-            c.center("No running services.", rect(left, rows_y, right-left, 76), 1, MUTED);
+            c.center("No services open.", rect(left, rows_y, right-left, 76), 1, MUTED);
             return;
         }
         let tabs: Vec<_> = self
@@ -1644,8 +1733,8 @@ impl App {
                 let cpu = t
                     .cpu_load
                     .map(|v| format!("{:.1}%", v * 100.0))
-                    .unwrap_or_else(|| "n/a".into());
-                let ram = t.ram.map(size).unwrap_or_else(|| "n/a".into());
+                    .unwrap_or_else(|| "N/A".into());
+                let ram = t.ram.map(size).unwrap_or_else(|| "N/A".into());
                 let metrics = self
                     .gpu
                     .as_ref()
@@ -1676,6 +1765,22 @@ impl App {
             self.button(c, rect(x+card_width-176, y+97, 76, 30), "Open", Action::Tab(i), 0);
             self.button(c, rect(x+card_width-92, y+97, 76, 30), "Close", Action::Stop(i), 0);
         }
+        for (offset, card) in installing.into_iter().enumerate() {
+            let position = self.tabs.len() + offset;
+            let x = left + (position % columns) as i32 * (card_width + SERVICE_CARD_GAP);
+            let y = rows_y + (position / columns) as i32 * (SERVICE_CARD_HEIGHT + SERVICE_CARD_GAP);
+            if y + SERVICE_CARD_HEIGHT <= top || y >= bottom { continue; }
+            box_field(c, rect(x, y, card_width, SERVICE_CARD_HEIGHT));
+            c.label(&card.title, x+16, y+6, card_width-32, 26, 3, WHITE);
+            c.label(&card.status, x+16, y+32, card_width-32, 21, 1, MUTED);
+            if let Some(log) = card.log {
+                let log_offset = if card.cancel.is_some() { 176 } else { 92 };
+                self.button(c, rect(x+card_width-log_offset, y+97, 76, 30), "Log", log, 0);
+            }
+            if let Some(cancel) = card.cancel {
+                self.button(c, rect(x+card_width-92, y+97, 76, 30), "Cancel", cancel, 0);
+            }
+        }
     }
 
     fn list_bar(&mut self, c: &Canvas, pane: list_scroll::Pane, track: RECT, total: usize, visible: usize, position: usize) {
@@ -1692,18 +1797,19 @@ impl App {
     fn downloads(&mut self, c: &Canvas, left: i32, right: i32, h: i32) {
         self.page_title(c, left, right, "Activity");
         let visible_jobs = visible_download_jobs(&self.jobs);
+        let installing = self.installation_cards(&visible_jobs);
         let top = 148;
         let bottom = h-44;
         let viewport = (bottom-top).max(1) as usize;
         let warnings: Vec<String> = self.gpu.as_ref().map(|gpu| {
             monitor::driver_requirements(gpu,&self.config).into_iter()
-                .filter(|line| !line.contains("driver compatibile")).collect()
+                .filter(|line| !line.contains(" · compatible driver · ")).collect()
         }).unwrap_or_default();
         // Reserve a scrollbar gutter consistently so resizing cannot oscillate the column count.
         let outer_right = right;
         let right = right-18;
         let (columns, _, _) = service_grid(right-left,SERVICE_CARD_HEIGHT);
-        let (queue_height, services_height, total) = activity_layout(visible_jobs.len(), self.tabs.len(), columns, warnings.len());
+        let (queue_height, services_height, total) = activity_layout(visible_jobs.len(), self.tabs.len() + installing.len(), columns, warnings.len());
         self.activity_visible = viewport;
         self.activity_max = total.saturating_sub(viewport);
         self.list_offset = self.list_offset.min(self.activity_max);
@@ -1712,26 +1818,26 @@ impl App {
         let saved = c.clip(rect(left,top,right-left,bottom-top));
         if visible_jobs.is_empty() {
             box_field(c, rect(left, origin, right-left, 76));
-            c.center("No queued activity.", rect(left,origin,right-left,76),3,MUTED);
+            c.center("No activity queued.", rect(left,origin,right-left,76),3,MUTED);
         }
         for (pos,i) in visible_jobs.into_iter().enumerate() {
             let y = origin + pos as i32*69;
             if y+59 <= top || y >= bottom { continue; }
             let j = &self.jobs[i];
             let (finished, failed) = (j.finished, j.failed);
-            let phase_display = catalog_status::activity_phase_label(&j.phase).to_owned();
+            let phase = catalog_status::phase_detail(&j.phase);
             let text = if let Some(total) = j.total {
                 format!(
                     "{} · {} / {}  ({:.0}%)",
-                    phase_display,
+                    phase,
                     size(j.received),
                     size(total),
                     100.0 * j.received as f64 / total.max(1) as f64
                 )
             } else if j.received > 0 {
-                format!("{} · {}", phase_display, size(j.received))
+                format!("{phase} · {}", size(j.received))
             } else {
-                phase_display
+                phase.to_owned()
             };
             c.shape(rect(left, y, right - left, 59), 9, PANEL, LINE);
             c.label(
@@ -1777,7 +1883,7 @@ impl App {
         }
         let services_y = origin+queue_height as i32+16;
         c.label("Services",left,services_y,right-left,55,5,WHITE);
-        self.service_cards(c,left,right,services_y+65,top,bottom);
+        self.service_cards(c,left,right,services_y+65,top,bottom,installing);
         if !warnings.is_empty() {
             let y = services_y+65+services_height as i32+16;
             let warning_h = 44+warnings.len() as i32*20;
@@ -1836,7 +1942,7 @@ impl App {
 
     fn logs(&mut self, c: &Canvas, left: i32, right: i32, h: i32) {
         use log_view::Level;
-        self.page_title(c, left, right, "Log");
+        self.page_title(c, left, right, "Logs");
         let top = 148;
         let bottom = h - 44;
         let source_w = log_view::source_width(right-left);
@@ -1929,7 +2035,7 @@ impl App {
             let width = right - left;
             let active = self.ocr.task.is_some();
             if !active {
-                self.button(c, rect(left, 157, 170.min(width), 34), "Select PDF or image", Action::OcrPick, 0);
+                self.button(c, rect(left, 157, 170.min(width), 34), "Choose PDF or image", Action::OcrPick, 0);
             }
             let filename = self.ocr.input.as_ref().and_then(|p| p.file_name())
                 .map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -2010,7 +2116,7 @@ impl App {
             && self.page == 0;
         unsafe {
             if search {
-                let (x, y, sw) = catalog_view::toolbar_layout(right - left, FILTER_LABELS).search;
+                let (x, y, sw) = catalog_view::toolbar_layout(right - left, catalog_view::FILTER_LABELS).search;
                 MoveWindow(self.search, left + x + 38, y + 6 + dy, (sw - 49).max(1), 22, 1);
             }
             ShowWindow(self.search, if search { SW_SHOWNA } else { SW_HIDE });
@@ -2020,7 +2126,7 @@ impl App {
                     self.search,
                     old,
                     0,
-                    wide("Search catalog…").as_ptr() as isize,
+                    wide("Search the catalog…").as_ptr() as isize,
                 );
             }
             for (i, &widget) in self.fields.iter().enumerate() {
@@ -2123,7 +2229,7 @@ mod shell_layout_tests {
     #[test]
     fn settings_chatgpt_button_replaces_login_with_logout() {
         let (label, action, _) = settings_account_action(false, false);
-        assert_eq!(label, "Continue with ChatGPT");
+        assert_eq!(label, "Connect");
         assert!(matches!(action, Action::ChatGptLogin));
         let (label, action, _) = settings_account_action(false, true);
         assert_eq!(label, "Disconnect");
@@ -2138,11 +2244,11 @@ mod shell_layout_tests {
     #[test]
     fn compact_settings_scroll_keeps_workspace_and_account_reachable() {
         assert_eq!(settings_account_top(false), 150);
-        assert_eq!(settings_end(false,false), 496);
-        assert_eq!(settings_end(true,false), 544);
+        assert_eq!(settings_end(false,false), 608);
+        assert_eq!(settings_end(true,false), 656);
         assert!(70 + 32 <= SETTINGS_ACCOUNT_HEIGHT);
         assert!(143 + 32 <= settings_account_height(true));
-        assert_eq!(settings_end(false,true),562);
+        assert_eq!(settings_end(false,true),674);
         for recovery in [false, true] {
             for connected in [false,true] {
                 for h in [340, 400, 418, 466, 660, 719, 800, 1440, 2160] {

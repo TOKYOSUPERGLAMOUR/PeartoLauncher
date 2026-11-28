@@ -24,6 +24,7 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(8);
 /// One upstream connection per registered server and launcher tab.
 pub(crate) struct Connection {
     pub(crate) spec: Value,
+    higgsfield_token: Option<String>,
     retired: AtomicBool,
     session: Mutex<Option<Session>>,
 }
@@ -32,9 +33,16 @@ impl Connection {
     pub(crate) fn new(spec: Value) -> Self {
         Self {
             spec,
+            higgsfield_token: None,
             retired: AtomicBool::new(false),
             session: Mutex::new(None),
         }
+    }
+
+    pub(crate) fn higgsfield(token: String) -> Self {
+        let mut connection = Self::new(json!({"url":crate::higgsfield::ENDPOINT}));
+        connection.higgsfield_token = Some(token);
+        connection
     }
 
     pub(crate) fn retire(&self) {
@@ -45,21 +53,21 @@ impl Connection {
         let timeout = match method {
             "tools/list" => HANDSHAKE_TIMEOUT,
             "tools/call" => Duration::from_secs(90),
-            _ => return Err("Operazione MCP non supportata".into()),
+            _ => return Err("Unsupported MCP operation".into()),
         };
         let mut session = self
             .session
             .lock()
-            .map_err(|_| "Sessione MCP non disponibile")?;
+            .map_err(|_| "MCP session unavailable")?;
         if self.retired.load(Ordering::Acquire) {
-            return Err("Configurazione MCP sostituita".into());
+            return Err("MCP configuration was replaced".into());
         }
         if session.is_none() {
-            *session = Some(Session::connect(&self.spec)?);
+            *session = Some(Session::connect(&self.spec, self.higgsfield_token.as_deref())?);
         }
         if self.retired.load(Ordering::Acquire) {
             *session = None;
-            return Err("Configurazione MCP sostituita".into());
+            return Err("MCP configuration was replaced".into());
         }
         let result = session.as_mut().unwrap().operation(method, params, timeout);
         // The next operation can reconnect after a transport failure. The
@@ -80,7 +88,7 @@ impl RpcError {
     fn message(self) -> String {
         match self {
             Self::Transport(message) => message,
-            Self::Server => "Il server MCP ha restituito un errore".into(),
+            Self::Server => "The MCP server returned an error".into(),
         }
     }
 }
@@ -95,7 +103,7 @@ type RpcResult = Result<Value, RpcError>;
 
 fn result(response: Value, id: u64) -> RpcResult {
     if response["jsonrpc"] != "2.0" || response["id"] != id {
-        return Err("Risposta MCP non valida".into());
+        return Err("Invalid MCP response".into());
     }
     if response["error"].is_object() {
         return Err(RpcError::Server);
@@ -103,7 +111,7 @@ fn result(response: Value, id: u64) -> RpcResult {
     response
         .get("result")
         .cloned()
-        .ok_or_else(|| "Risposta MCP senza result".into())
+        .ok_or_else(|| "MCP response is missing result".into())
 }
 
 enum Transport {
@@ -126,9 +134,9 @@ struct Session {
 }
 
 impl Session {
-    fn connect(spec: &Value) -> Result<Self, String> {
+    fn connect(spec: &Value, higgsfield_token: Option<&str>) -> Result<Self, String> {
         let mut transport = match spec["url"].as_str() {
-            Some(url) => Transport::Http(Http::new(url, spec["localBearer"].as_str())?),
+            Some(url) => Transport::Http(Http::new(url, spec["localBearer"].as_str(), higgsfield_token)?),
             None => Transport::Stdio(StdioSession::new(spec)?),
         };
         let initialize = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
@@ -141,10 +149,10 @@ impl Session {
         let protocol = response["protocolVersion"]
             .as_str()
             .filter(|value| !value.is_empty())
-            .ok_or("Handshake MCP non valido")?;
+            .ok_or("Invalid MCP handshake")?;
         if let Transport::Http(http) = &mut transport {
             http.protocol =
-                HeaderValue::from_str(protocol).map_err(|_| "Versione MCP non valida")?;
+                HeaderValue::from_str(protocol).map_err(|_| "Invalid MCP version")?;
         }
         let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
         transport
@@ -172,17 +180,19 @@ struct Http {
 }
 
 impl Http {
-    fn new(url: &str, local_bearer: Option<&str>) -> Result<Self, String> {
+    fn new(url: &str, local_bearer: Option<&str>, higgsfield_token: Option<&str>) -> Result<Self, String> {
         let mut headers = reqwest::header::HeaderMap::new();
-        if let Some(bearer) = local_bearer {
-            let parsed = reqwest::Url::parse(url).map_err(|_| "URL MCP non valido")?;
-            let permitted = parsed.host_str() == Some("127.0.0.1")
-                && parsed.username().is_empty()
-                && parsed.password().is_none();
+        if let Some(bearer) = higgsfield_token.or(local_bearer) {
+            let parsed = reqwest::Url::parse(url).map_err(|_| "Invalid MCP URL")?;
+            let permitted = if higgsfield_token.is_some() {
+                url == crate::higgsfield::ENDPOINT && local_bearer.is_none()
+            } else {
+                parsed.host_str() == Some("127.0.0.1") && parsed.username().is_empty() && parsed.password().is_none()
+            };
             if !permitted {
-                return Err("Endpoint MCP non valido per queste credenziali".into());
+                return Err("Invalid MCP endpoint for these credentials".into());
             }
-            let mut value = HeaderValue::from_str(&format!("Bearer {bearer}")).map_err(|_| "Token MCP non valido")?;
+            let mut value = HeaderValue::from_str(&format!("Bearer {bearer}")).map_err(|_| "Invalid MCP token")?;
             value.set_sensitive(true);
             headers.insert(reqwest::header::AUTHORIZATION, value);
         }
@@ -285,7 +295,7 @@ fn sse_result(mut reader: impl BufRead, id: u64) -> RpcResult {
             .map_err(|error| RpcError::Transport(error.to_string()))?
             == 0
         {
-            return Err("SSE terminato senza risposta MCP".into());
+            return Err("SSE stream ended without an MCP response".into());
         }
         let line = line.trim_end_matches(['\r', '\n']);
         if line.is_empty() {
@@ -314,7 +324,7 @@ impl StdioProcess {
         let job = unsafe { OwnedHandle::from_raw_handle(job) };
         let mut child = command
             .spawn()
-            .map_err(|error| format!("Avvio MCP: {error}"))?;
+            .map_err(|error| format!("Starting MCP: {error}"))?;
         if unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } == 0 {
             let error = std::io::Error::last_os_error();
             let _ = child.kill();
@@ -351,9 +361,9 @@ struct StdioSession {
 
 impl StdioSession {
     fn new(spec: &Value) -> Result<Self, String> {
-        let command = spec["command"].as_str().ok_or("Comando MCP assente")?;
+        let command = spec["command"].as_str().ok_or("Missing MCP command")?;
         let args: Vec<String> =
-            serde_json::from_value(spec["args"].clone()).map_err(|_| "Argomenti MCP non validi")?;
+            serde_json::from_value(spec["args"].clone()).map_err(|_| "Invalid MCP arguments")?;
         let mut command = Command::new(command);
         command
             .args(args)
@@ -392,8 +402,8 @@ impl StdioSession {
         }
         let mut process = StdioProcess::new(&mut command)?;
         let child = process.child.as_mut().unwrap();
-        let mut stdin = child.stdin.take().ok_or("stdin MCP assente")?;
-        let stdout = child.stdout.take().ok_or("stdout MCP assente")?;
+        let mut stdin = child.stdin.take().ok_or("Missing MCP stdin")?;
+        let stdout = child.stdout.take().ok_or("Missing MCP stdout")?;
         let (write, writes) = mpsc::channel::<WriteMessage>();
         let (messages, read) = mpsc::sync_channel(32);
         std::thread::Builder::new()
@@ -442,10 +452,10 @@ impl StdioSession {
         let (tx, rx) = mpsc::channel();
         self.write
             .send((message, tx))
-            .map_err(|_| "Invio MCP non riuscito")?;
+            .map_err(|_| "Failed to send MCP request")?;
         rx.recv_timeout(until.saturating_duration_since(Instant::now()))
-            .map_err(|_| "MCP non risponde o processo terminato")?
-            .map_err(|_| "Invio MCP non riuscito".into())
+            .map_err(|_| "The MCP server timed out or its process ended")?
+            .map_err(|_| "Failed to send MCP request".into())
     }
 
     fn exchange(&mut self, message: Value, id: Option<u64>, timeout: Duration) -> RpcResult {
@@ -457,11 +467,11 @@ impl StdioSession {
         loop {
             let timeout = until
                 .checked_duration_since(Instant::now())
-                .ok_or("MCP non risponde o processo terminato")?;
+                .ok_or("The MCP server timed out or its process ended")?;
             let response = self
                 .read
                 .recv_timeout(timeout)
-                .map_err(|_| "MCP non risponde o processo terminato")?;
+                .map_err(|_| "The MCP server timed out or its process ended")?;
             match response["method"].as_str() {
                 Some("ping") => self.send(json!({"jsonrpc":"2.0","id":response["id"],"result":{}}), until)?,
                 Some(_) => self.send(json!({"jsonrpc":"2.0","id":response["id"],"error":{"code":-32601,"message":"Method not found"}}), until)?,

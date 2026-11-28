@@ -33,14 +33,14 @@ pub(crate) fn run_setup(
     }
     let result = loop {
         if cancel.load(Ordering::Relaxed) {
-            break Err(io::Error::other("Installazione annullata"));
+            break Err(io::Error::other("Installation canceled"));
         }
         match child.try_wait() {
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
             Ok(Some(status)) if status.success() => break Ok(()),
             Ok(Some(status)) => {
                 break Err(io::Error::other(format!(
-                    "Installazione delle dipendenze terminata con {status}. Consulta i Log."
+                    "Dependency installation exited with {status}. Check the logs."
                 )));
             }
             Err(error) => break Err(error),
@@ -235,7 +235,7 @@ pub(crate) fn private_path(
 ) -> io::Result<std::ffi::OsString> {
     let system = PathBuf::from(
         std::env::var_os("SystemRoot")
-            .ok_or("SystemRoot assente")
+            .ok_or("SystemRoot is missing")
             .map_err(io::Error::other)?,
     );
     std::env::join_paths(paths.into_iter().chain([system.join("System32"), system]))
@@ -248,16 +248,16 @@ fn loopback_source(text: &str, old: &str, new: &str) -> io::Result<Option<String
     match (text.matches(old).count(), text.matches(new).count()) {
         (0, 1) => Ok(None),
         (1, 0) => Ok(Some(text.replacen(old, new, 1))),
-        _ => Err(io::Error::other("Sorgente server inatteso: avvio bloccato per evitare ascolto sulla rete")),
+        _ => Err(io::Error::other("Unexpected server source. Startup blocked to prevent listening on the network.")),
     }
 }
 fn patch_loopback(root: &Path, path: &Path, old: &str, new: &str) -> io::Result<()> {
     use std::os::windows::fs::MetadataExt;
-    let parent = path.parent().ok_or_else(|| io::Error::other("Cartella server mancante"))?;
+    let parent = path.parent().ok_or_else(|| io::Error::other("Missing server directory"))?;
     crate::storage::managed_dir(root, parent)?;
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
-        return Err(io::Error::other("Sorgente server non valido"));
+        return Err(io::Error::other("Invalid server source"));
     }
     if let Some(updated) = loopback_source(&fs::read_to_string(path)?, old, new)? {
         use std::io::Write;
@@ -290,7 +290,7 @@ const BOLT_CLOUDFLARE_STATE: &str = "cloudflare({ viteEnvironment: { name: 'ssr'
 fn prepare_bolt_state(root: &Path, cwd: &Path) -> io::Result<PathBuf> {
     let config = cwd.join("vite.config.ts");
     patch_loopback(root, &config, BOLT_CLOUDFLARE_DEFAULT, BOLT_CLOUDFLARE_STATE)
-        .map_err(|error| io::Error::other(format!("Configurazione dello stato Bolt: {error}")))?;
+        .map_err(|error| io::Error::other(format!("Configuring Bolt state: {error}")))?;
     // workerd opens SQLite files far below this directory. Keep the base short
     // and preserve the existing databases when upgrading an installed copy.
     let state = root.join("Apps/bolt-diy/State");
@@ -301,7 +301,7 @@ fn prepare_bolt_state(root: &Path, cwd: &Path) -> io::Result<PathBuf> {
         && crate::skills::checked(root, &legacy).map_err(io::Error::other)?
     {
         if !legacy.is_dir() {
-            return Err(io::Error::other("Cartella dello stato Bolt precedente non valida"));
+            return Err(io::Error::other("Invalid previous Bolt state directory"));
         }
         fs::rename(&legacy, &target)?;
     }
@@ -370,7 +370,7 @@ fn bolt_preview_serves_http_with_short_state() {
 fn relocate_toolkit_venv(root: &Path, cwd: &Path, python: &Path) -> io::Result<()> {
     use std::os::windows::fs::MetadataExt;
 
-    let home = python.parent().ok_or_else(|| io::Error::other("Runtime Python non valido"))?;
+    let home = python.parent().ok_or_else(|| io::Error::other("Invalid Python runtime"))?;
     // Older profiles used the toolkit's own managed interpreter.
     if home.file_name().and_then(|name| name.to_str()) != Some("p") {
         return Ok(());
@@ -380,7 +380,7 @@ fn relocate_toolkit_venv(root: &Path, cwd: &Path, python: &Path) -> io::Result<(
     let cfg = venv.join("pyvenv.cfg");
     let meta = fs::symlink_metadata(&cfg)?;
     if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
-        return Err(io::Error::other("Configurazione Python di AI Toolkit non valida"));
+        return Err(io::Error::other("Invalid AI Toolkit Python configuration"));
     }
     let original = fs::read_to_string(&cfg)?;
     let mut updated = String::new();
@@ -406,7 +406,7 @@ pub fn spawn(root: &Path, id: &str, profile: &Profile) -> io::Result<Process> {
 }
 pub fn spawn_managed(root: &Path, id: &str, profile: &Profile, router: Option<Rc<crate::atomic_router::Router>>, cloud: Option<&crate::chatgpt::Connection>, bridge: Option<&crate::bolt_bridge::Bridge>) -> io::Result<Process> {
     if peartolauncher::safe_relative(id).is_none() || id.contains('/') {
-        return Err(io::Error::other("ID applicazione non valido"));
+        return Err(io::Error::other("Invalid application ID"));
     }
     let mut executable = resolve(root, &profile.program);
     if profile.managed && crate::node_runtime::version_for(id).is_some()
@@ -426,7 +426,7 @@ pub fn spawn_managed(root: &Path, id: &str, profile: &Profile, router: Option<Rc
         .is_some_and(|x| x.eq_ignore_ascii_case("exe"))
     {
         return Err(io::Error::other(
-            "Seleziona un eseguibile .exe. Per gli script, scegli l’interprete e passa lo script come argomento.",
+            "Select an .exe file. For scripts, select the interpreter and pass the script as an argument.",
         ));
     }
     let home = root.join("Apps").join(id);
@@ -476,10 +476,18 @@ pub fn spawn_managed(root: &Path, id: &str, profile: &Profile, router: Option<Rc
             || !fs::canonicalize(&cwd)?.starts_with(&versions)
         {
             return Err(io::Error::other(
-                "Programma o cartella fuori dall'installazione gestita",
+                "Program or directory is outside the managed installation",
             ));
         }
         let mut paths = vec![executable.parent().unwrap().to_owned()];
+        if matches!(id, "comfyui-portable" | crate::catalog_view::COMFY_RUNTIME) {
+            let config = crate::storage::read_config(&root.join("Config/settings.json")).ok();
+            if config.is_some_and(|config| config.link_higgsfield) {
+                crate::higgsfield::prepare_comfy_nodes(root, &cwd).map_err(io::Error::other)?;
+            }
+            env.push(("PEARTO_HIGGSFIELD_LAUNCHER", std::env::current_exe()?.into_os_string()));
+            env.push(("PEARTO_HIGGSFIELD_DATA", root.as_os_str().to_owned()));
+        }
         if id == crate::catalog_view::COMFY_RUNTIME
             && let Some(version) = cwd.parent()
         {
@@ -502,13 +510,13 @@ pub fn spawn_managed(root: &Path, id: &str, profile: &Profile, router: Option<Rc
             let bin = fs::canonicalize(cwd.join("bin"))?;
             let ffmpeg = fs::canonicalize(bin.join("ffmpeg.exe"))?;
             if !bin.starts_with(&versions) || !ffmpeg.starts_with(&bin) || !ffmpeg.is_file() {
-                return Err(io::Error::other("FFmpeg fuori dall'installazione FlashVSR gestita"));
+                return Err(io::Error::other("FFmpeg is outside the managed FlashVSR installation"));
             }
             paths.insert(0, bin);
         }
         if id == "llm-wiki" {
             if let Some(node)=crate::mcp::wiki_bridge_node(root,profile).map_err(io::Error::other)? {
-                paths.insert(0,node.parent().ok_or_else(||io::Error::other("Cartella Node Wiki assente"))?.to_owned());
+                paths.insert(0,node.parent().ok_or_else(||io::Error::other("Missing LLM Wiki Node.js directory"))?.to_owned());
             }
         }
         if crate::skills::is_skill_target(id) {
@@ -536,9 +544,9 @@ pub fn spawn_managed(root: &Path, id: &str, profile: &Profile, router: Option<Rc
     if profile.managed && crate::skills::is_agent(id) {
         if id == "deepseek-harness" {
             crate::dsh_web::ensure_root_include_fallback(root, &cwd)?;
-            let script = cwd.join(args.first().ok_or_else(|| io::Error::other("Script DSH assente"))?);
+            let script = cwd.join(args.first().ok_or_else(|| io::Error::other("Missing DSH script"))?);
             if !crate::skills::checked(root, &script).map_err(io::Error::other)? || !script.is_file() {
-                return Err(io::Error::other("Script DSH non disponibile"));
+                return Err(io::Error::other("DSH script unavailable"));
             }
             args[0] = script.into_os_string();
         }
@@ -551,7 +559,7 @@ pub fn spawn_managed(root: &Path, id: &str, profile: &Profile, router: Option<Rc
     }
     if profile.managed && id == "pinokio" {
         if !executable.file_name().is_some_and(|name| name.eq_ignore_ascii_case("node.exe")) {
-            return Err(io::Error::other("Aggiorna Pinokio alla modalità server integrata dal Catalogo"));
+            return Err(io::Error::other("Update Pinokio from the Catalog to use the integrated server mode"));
         }
         restrict_pinokio(root, &cwd)?;
     }
@@ -594,11 +602,11 @@ pub fn spawn_managed(root: &Path, id: &str, profile: &Profile, router: Option<Rc
             .env("PEARTO_BOLT_STATE", prepare_bolt_state(root, &cwd)?);
     }
     if profile.managed && id == "n8n" {
-        let bridge = bridge.ok_or_else(||io::Error::other("Bridge condiviso n8n non disponibile"))?;
+        let bridge = bridge.ok_or_else(||io::Error::other("Shared n8n bridge unavailable"))?;
         let extensions = root.join("Apps/n8n/State/.n8n/custom/NexusSuite");
         crate::storage::managed_dir(root,&extensions)?;
         let node = extensions.join("NexusSuite.node.js");
-        if crate::skills::checked(root,&node).map_err(io::Error::other)? && !node.is_file() { return Err(io::Error::other("Percorso nodo n8n non valido")); }
+        if crate::skills::checked(root,&node).map_err(io::Error::other)? && !node.is_file() { return Err(io::Error::other("Invalid n8n node path")); }
         fs::write(&node,include_bytes!("n8n/PeartoLauncher.node.js"))?;
         // The default .n8n/custom directory is scanned recursively by n8n.
         // Do not replace N8N_CUSTOM_EXTENSIONS or personal credentials.
@@ -741,7 +749,7 @@ pub(crate) fn arguments(args: &str) -> Vec<std::ffi::OsString> {
 }
 
 fn probe(endpoint: &str, key: &str, n8n_start: bool) -> Result<bool, String> {
-    let url = web_url(endpoint).ok_or("Inserisci un indirizzo HTTP o HTTPS valido")?;
+    let url = web_url(endpoint).ok_or("Enter a valid HTTP or HTTPS address")?;
     let mut builder = reqwest::blocking::Client::builder();
     if url.host_str() == Some("127.0.0.1") { builder = builder.no_proxy(); }
     let client = builder
@@ -760,7 +768,7 @@ fn probe(endpoint: &str, key: &str, n8n_start: bool) -> Result<bool, String> {
             && n8n_needs_owner(&client))
     } else {
         Err(format!(
-            "L’endpoint ha risposto con HTTP {}",
+            "The endpoint returned HTTP {}",
             response.status().as_u16()
         ))
     }
@@ -821,19 +829,19 @@ fn permission_origin(request: &str, target: &str) -> Option<String> {
 }
 fn permission_name(kind: COREWEBVIEW2_PERMISSION_KIND) -> &'static str {
     match kind {
-        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE => "microfono",
-        COREWEBVIEW2_PERMISSION_KIND_CAMERA => "fotocamera",
-        COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION => "posizione",
-        COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS => "notifiche",
-        COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ => "lettura degli appunti",
-        COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE => "lettura e scrittura di file e cartelle",
-        COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS => "download automatici multipli",
-        COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY => "riproduzione automatica",
-        COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS => "font locali",
-        COREWEBVIEW2_PERMISSION_KIND_WINDOW_MANAGEMENT => "gestione finestre",
-        COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS => "sensori del dispositivo",
-        COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES => "dispositivi MIDI",
-        _ => "permesso browser aggiuntivo",
+        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE => "microphone",
+        COREWEBVIEW2_PERMISSION_KIND_CAMERA => "camera",
+        COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION => "location",
+        COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS => "notifications",
+        COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ => "clipboard access",
+        COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE => "read and write access to files and folders",
+        COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS => "multiple automatic downloads",
+        COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY => "autoplay",
+        COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS => "local fonts",
+        COREWEBVIEW2_PERMISSION_KIND_WINDOW_MANAGEMENT => "window management",
+        COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS => "device sensors",
+        COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES => "MIDI devices",
+        _ => "additional browser permission",
     }
 }
 pub fn process_permissions(parent: HWND) {
@@ -853,8 +861,8 @@ pub fn process_permissions(parent: HWND) {
             }
         });
         let allowed = live() && unsafe { MessageBoxW(parent,
-            wide(format!("{} richiede: {}.\nConsentire questa richiesta?",request.origin,permission_name(request.kind))).as_ptr(),
-            wide("PeartoLauncher · Autorizzazione").as_ptr(), MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION) == IDYES };
+            wide(format!("{} requests {}.\nAllow this request?",request.origin,permission_name(request.kind))).as_ptr(),
+            wide("PeartoLauncher · Permission request").as_ptr(), MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION) == IDYES };
         unsafe {
             let _ = request.args.SetState(if allowed && live() { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY });
             let _ = request.deferral.Complete();
@@ -867,7 +875,7 @@ pub fn webview_version() -> std::result::Result<String, String> {
     let mut version = windows::core::PWSTR::null();
     unsafe { GetAvailableCoreWebView2BrowserVersionString(PCWSTR::null(), &mut version) }.map_err(
         |_| {
-            "Microsoft Edge WebView2 Runtime assente. Installalo per aprire le schede web."
+            "Microsoft Edge WebView2 Runtime is missing. Install it to open web tabs."
                 .to_owned()
         },
     )?;
@@ -915,7 +923,7 @@ fn create_browser_content(parent: HWND, profile_dir: &Path, downloads: &Path, ur
         move |status, env| {
             let Some(env) = env.filter(|_| status.is_ok()) else {
                 *state.borrow_mut() = Some(Err(
-                    "Microsoft Edge WebView2 Runtime non disponibile.".into()
+                    "Microsoft Edge WebView2 Runtime unavailable.".into()
                 ));
                 return Ok(());
             };
@@ -1026,7 +1034,7 @@ fn create_browser_content(parent: HWND, profile_dir: &Path, downloads: &Path, ur
                                     let Some(origin) = permission_origin(&uri, &permission_target).filter(|_| !terminal) else { return Ok(()); };
                                     let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
                                     args.PermissionKind(&mut kind)?;
-                                    if permission_name(kind)=="permesso browser aggiuntivo" { return Ok(()); }
+                                    if permission_name(kind)=="additional browser permission" { return Ok(()); }
                                     if PERMISSIONS.with(|q| q.borrow().len() >= 8) { return Ok(()); }
                                     let deferral = args.GetDeferral()?;
                                     PERMISSIONS.with(|q| q.borrow_mut().push_back(PermissionRequest {
@@ -1119,7 +1127,7 @@ fn create_browser_content(parent: HWND, profile_dir: &Path, downloads: &Path, ur
                             }
                             Ok(controller)
                         })
-                        .map_err(|error| format!("Impossibile aprire WebView2: {error}"));
+                        .map_err(|error| format!("Could not open WebView2: {error}"));
                     if Rc::strong_count(&output) == 1 {
                         if let Ok(controller) = result {
                             unsafe {
@@ -1147,7 +1155,7 @@ fn create_browser_content(parent: HWND, profile_dir: &Path, downloads: &Path, ur
             &handler,
         )
     } {
-        *browser.borrow_mut() = Some(Err(format!("WebView2 non disponibile: {error}")));
+        *browser.borrow_mut() = Some(Err(format!("WebView2 unavailable: {error}")));
     }
     browser
 }
@@ -1189,9 +1197,9 @@ pub fn focus_visible_browser(browser: &Browser) {
 // existing ComfyUI web editor's own file-open API, not a launcher web frontend.
 pub fn open_comfy_workflow(browser: &Browser, endpoint: &str, path: &Path)
     -> Result<Option<Receiver<Result<bool,String>>>,String> {
-    let Some(expected) = web_url(endpoint) else { return Err("Endpoint ComfyUI non valido".into()); };
+    let Some(expected) = web_url(endpoint) else { return Err("Invalid ComfyUI endpoint".into()); };
     if !matches!(expected.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")) {
-        return Err("Apertura workflow consentita soltanto su ComfyUI locale".into());
+        return Err("Workflows can only be opened in a local ComfyUI instance".into());
     }
     let state = browser.borrow();
     let Some(Ok(controller)) = state.as_ref() else { return Ok(None); };
@@ -1202,7 +1210,7 @@ pub fn open_comfy_workflow(browser: &Browser, endpoint: &str, path: &Path)
     if !web_url(&source).is_some_and(|url|url.origin()==expected.origin()) { return Ok(None); }
     crate::workflow::requirements(path)?;
     let content = fs::read_to_string(path).map_err(|e|e.to_string())?;
-    let filename = path.file_name().and_then(|s|s.to_str()).ok_or("Nome workflow non valido")?;
+    let filename = path.file_name().and_then(|s|s.to_str()).ok_or("Invalid workflow name")?;
     let payload = serde_json::json!({"filename":filename,"content":content,"origin":expected.origin().ascii_serialization()});
     let script = format!(r#"(() => {{
         const payload = {};
@@ -1213,7 +1221,7 @@ pub fn open_comfy_workflow(browser: &Browser, endpoint: &str, path: &Path)
         const restored = flows?.tabsRestored ?? (Boolean(flows?.activeWorkflow) && !manager?.spinner);
         if (!restored || !editor?.canvas || typeof editor.handleFile !== 'function') return false;
         Promise.resolve(editor.handleFile(new File([payload.content], payload.filename, {{type:'application/json'}})))
-            .catch(error => window.alert('Impossibile aprire il workflow: '+error.message));
+            .catch(error => window.alert('Could not open the workflow: '+error.message));
         return true;
     }})()"#,payload);
     let (tx,rx) = mpsc::channel();

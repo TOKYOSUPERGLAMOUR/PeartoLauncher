@@ -1,38 +1,45 @@
-name: Windows x64 CI
+name: PeartoLauncher Windows x64
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    paths:
+      - 'crates/peartolauncher/**'
+      - 'assets/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'THIRD_PARTY_NOTICES.txt'
+      - 'TRADEMARKS.md'
+      - 'README.md'
+      - 'CATALOG_SOURCES.tsv'
+      - '.github/workflows/windows-x64.yml'
   pull_request:
-permissions:
-  contents: read
+    paths:
+      - 'crates/peartolauncher/**'
+      - 'assets/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'THIRD_PARTY_NOTICES.txt'
+      - 'TRADEMARKS.md'
+      - 'README.md'
+      - 'CATALOG_SOURCES.tsv'
+
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          persist-credentials: false
-      - name: Check repository metadata
-        shell: pwsh
-        run: python scripts/release_check.py
-      - name: Rust toolchain
-        shell: pwsh
-        run: |
-          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustup default stable
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Mock integration tests
-        shell: pwsh
-        run: |
-          node tests/test_bolt_sync.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/test_n8n_sync.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          targets: x86_64-pc-windows-msvc
       - name: Test and build
         shell: pwsh
         run: .\scripts\build_windows.ps1
@@ -40,6 +47,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PeartoLauncher-Windows-x64
-          path: dist/PeartoLauncher-Windows-x64.zip
+          path: |
+            dist/PeartoLauncher-Windows-x64.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

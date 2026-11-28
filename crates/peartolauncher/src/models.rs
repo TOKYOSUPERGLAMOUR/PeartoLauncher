@@ -1,5 +1,5 @@
-//! Inventario dei modelli locali. Non segue collegamenti simbolici/junction
-//! e non scrive mai durante la scansione.
+//! Read-only inventory of local models.
+//! The scan skips symlinks and junctions.
 use std::{fs, io, path::{Path, PathBuf}};
 
 const MAX_VISITED: usize = 80_000;
@@ -29,7 +29,7 @@ fn model_format(path: &Path) -> Option<&'static str> {
 /// Ordinary errors are skipped for individual entries; an unreadable root
 /// returns an error instead of an invented empty inventory.
 pub fn scan(data: &Path) -> io::Result<Vec<ModelFile>> {
-    if !data.is_dir() { return Err(io::Error::new(io::ErrorKind::NotFound, "Cartella Data assente")); }
+    if !data.is_dir() { return Err(io::Error::new(io::ErrorKind::NotFound, "Data directory is missing")); }
     let mut result = Vec::new();
     let mut visited = 0usize;
     for section in ["Models", "Apps"] {

@@ -1,0 +1,66 @@
+id	name	group	source	license_review
+comfyui-easy-install	ComfyUI Easy Install	App	https://github.com/Tavris1/ComfyUI-Easy-Install	NOT_VERIFIED
+comfyui-portable	ComfyUI Portable NVIDIA	App	https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.42.1	NOT_VERIFIED
+atomic-agent	Atomic Agent	App	https://github.com/AtomicBot-ai/atomic-agent	NOT_VERIFIED
+llama-cpp-cuda-dflash2	llama.cpp CUDA · DFlash2	App	https://github.com/ggml-org/llama.cpp/releases/tag/b12675	NOT_VERIFIED
+n8n	n8n	App	https://n8n.io/	NOT_VERIFIED
+llm-wiki	LLM Wiki	App	https://github.com/nashsu/llm_wiki	NOT_VERIFIED
+transcribr	Transcribr	App	https://github.com/PierrunoYT/Transcribr-Pinokio	NOT_VERIFIED
+ai-toolkit-di-ostris	AI Toolkit by Ostris	App	https://github.com/ostris/ai-toolkit	NOT_VERIFIED
+bolt-diy	bolt.diy	App	https://github.com/stackblitz-labs/bolt.diy	NOT_VERIFIED
+clm	CLM	App	https://github.com/Contrastive-LM/CLM	NOT_VERIFIED
+deepseek-harness	DeepSeek Harness	App	https://github.com/deepseek-ai/deepseek-harness	NOT_VERIFIED
+flashvsr-v0-6	FlashVSR	App	https://github.com/ai-anchorite/FlashVSR_plus	NOT_VERIFIED
+kimodo	Kimodo	App	https://github.com/nv-tlabs/kimodo	NOT_VERIFIED
+minicpm-ocr	MiniCPM-OCR	App	https://github.com/OpenBMB/MiniCPM-OCR/blob/main/docs/minicpm_ocr_1dot0_en.md	NOT_VERIFIED
+minimax-h3-synctile	MiniMax H3 + SyncTile	App	https://github.com/NyckM/Bruxosdovfx-SyncTile-MiniMax-H3-v5.4	NOT_VERIFIED
+pinokio	Pinokio	App	https://desktop.pinokio.co/download.html	NOT_VERIFIED
+qwen3-tts	Qwen3-TTS	App	https://pypi.org/project/qwen-tts/0.1.1/	NOT_VERIFIED
+remotion	Remotion	App	https://www.remotion.dev/	NOT_VERIFIED
+rea	REA	App	https://rea.tools/	NOT_VERIFIED
+annotators	Annotators	Modelli	https://huggingface.co/lllyasviel/Annotators	NOT_VERIFIED
+dspark-minicpm-ocr-1-0-q8-0-gguf	dspark-MiniCPM-OCR-1_0-Q8_0.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q8_0.gguf	NOT_VERIFIED
+inkling-2-mini-iq4-nl-gguf	Inkling-2-Mini-IQ4_NL.gguf	Modelli	https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/blob/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/Inkling-2-Mini-IQ4_NL.gguf	NOT_VERIFIED
+laya	Laya	Modelli	https://huggingface.co/convaiinnovations/laya	NOT_VERIFIED
+lfm2-5-24b-a2b-q4-k-m-gguf	LFM2.5-24B-A2B-Q4_K_M.gguf	Modelli	https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF/blob/d790f111166905bfb36a81e12a403701ac23a1ca/LFM2.5-24B-A2B-Q4_K_M.gguf	NOT_VERIFIED
+minicpm-ocr-1-0-q4-k-m-gguf	MiniCPM-OCR-1_0-Q4_K_M.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q4_K_M.gguf	NOT_VERIFIED
+dspark-minicpm-ocr-1-0-q4-k-m-gguf	dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q4_K_M.gguf	NOT_VERIFIED
+minicpm-ocr-1-0-q5-k-m-gguf	MiniCPM-OCR-1_0-Q5_K_M.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q5_K_M.gguf	NOT_VERIFIED
+dspark-minicpm-ocr-1-0-q5-k-m-gguf	dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q5_K_M.gguf	NOT_VERIFIED
+minicpm-ocr-1-0-q6-k-gguf	MiniCPM-OCR-1_0-Q6_K.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q6_K.gguf	NOT_VERIFIED
+dspark-minicpm-ocr-1-0-q6-k-gguf	dspark-MiniCPM-OCR-1_0-Q6_K.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-Q6_K.gguf	NOT_VERIFIED
+minicpm-ocr-1-0-f16-gguf	MiniCPM-OCR-1_0-F16.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-F16.gguf	NOT_VERIFIED
+dspark-minicpm-ocr-1-0-f16-gguf	dspark-MiniCPM-OCR-1_0-F16.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-DSpark-gguf/blob/cab493a5a26516a1c4c6e07c73b4470ff854a898/dspark-MiniCPM-OCR-1_0-F16.gguf	NOT_VERIFIED
+minicpm-ocr-1-0-q8-0-gguf	MiniCPM-OCR-1_0-Q8_0.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/MiniCPM-OCR-1_0-Q8_0.gguf	NOT_VERIFIED
+mmproj-inkling-2-mini-q8-0-gguf	mmproj-Inkling-2-Mini-Q8_0.gguf	Modelli	https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/blob/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/mmproj-Inkling-2-Mini-Q8_0.gguf	NOT_VERIFIED
+mmproj-model-f16-4x-gguf	mmproj-model-f16-4x.gguf	Modelli	https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/blob/0133ad8db635210441a55dcf421e25bfb9915142/mmproj-model-f16-4x.gguf	NOT_VERIFIED
+mmproj-qwen3-8-27b-q8-0-gguf	mmproj-Qwen3.8-27B-Q8_0.gguf	Modelli	https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/a316ea527fde32c12487be7574e2db5ac2ad2a7e/mmproj-Qwen3.8-27B-Q8_0.gguf	NOT_VERIFIED
+pp-doclayoutv3	PP-DocLayoutV3	Modelli	https://huggingface.co/PaddlePaddle/PP-DocLayoutV3	NOT_VERIFIED
+qwen3-8-27b-dflash2-q4-k-m-gguf	Qwen3.8-27B-DFlash2-Q4_K_M.gguf	Modelli	https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2-GGUF/blob/57ab3265056d4024870b0621cfc2c127537020ed/Qwen3.8-27B-DFlash2-Q4_K_M.gguf	NOT_VERIFIED
+qwen3-8-27b-gsq-rco-iq3-s-gguf	Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf	Modelli	https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf	NOT_VERIFIED
+qwen3-8-27b-uncensored-nomtp-q4-k-m-gguf	Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf	Modelli	https://huggingface.co/BnhHo/Qwen3.8-27B-Uncensored-GGUF/blob/5df13473d4199ec6f9109a2346c7fd1147a63c63/Qwen3.8-27B-Uncensored-noMTP-Q4_K_M.gguf	NOT_VERIFIED
+trellis-2-4b	TRELLIS.2-4B	Modelli	https://huggingface.co/microsoft/TRELLIS.2-4B	NOT_VERIFIED
+7-zip	7-Zip	Prerequisiti	https://www.7-zip.org/download.html	NOT_VERIFIED
+git-per-windows	Git for Windows	Prerequisiti	https://git-scm.com/install/windows	NOT_VERIFIED
+microsoft-visual-c-redistributable	Microsoft Visual C++ Redistributable	Prerequisiti	https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist	NOT_VERIFIED
+miniforge	Miniforge	Prerequisiti	https://github.com/conda-forge/miniforge	NOT_VERIFIED
+node-js	Node.js	Prerequisiti	https://nodejs.org/en/download	NOT_VERIFIED
+nvidia-cuda-toolkit	NVIDIA CUDA Toolkit	Prerequisiti	https://developer.nvidia.com/cuda-downloads	NOT_VERIFIED
+python	Python	Prerequisiti	https://www.python.org/downloads/windows/	NOT_VERIFIED
+driver-amd	AMD driver	Prerequisiti	https://www.amd.com/en/support/download/drivers.html	NOT_VERIFIED
+driver-intel	Intel driver	Prerequisiti	https://www.intel.com/content/www/us/en/download-center/home.html	NOT_VERIFIED
+driver-nvidia	NVIDIA driver	Prerequisiti	https://www.nvidia.com/en-us/drivers/	NOT_VERIFIED
+taste-skill	Taste Skill	Skill	https://www.tasteskill.dev/	NOT_VERIFIED
+artcraft-suite	ArtCraft Suite	App	https://www.getartcraft.com/apps	NOT_VERIFIED
+blender-mcp	Blender	App	https://www.blender.org/lab/mcp-server/	NOT_VERIFIED
+unreal-mcp	Unreal Engine	App	https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor	NOT_VERIFIED
+browser-use	Browser Use	Skill	https://github.com/browser-use/browser-use/tree/main/skills/browser-use	NOT_VERIFIED
+superpowers	Superpowers	Skill	https://github.com/obra/superpowers	NOT_VERIFIED
+security-audit-revisione-statica	Security Audit · Cloudflare	Skill	https://github.com/cloudflare/security-audit-skill	NOT_VERIFIED
+pixal3d-trellis-2	Pixal3D + TRELLIS.2	ComfyUI	https://huggingface.co/Comfy-Org/Pixal3D	NOT_VERIFIED
+minimax-h3-easy	MiniMax H3 Easy	ComfyUI	https://huggingface.co/Comfy-Org/MiniMax-H3	NOT_VERIFIED
+qwen3-8-27b-davidau-turbo-mtp-q4-k-m-gguf	Qwen3.8 Turbo · MTP Q4_K_M	Modelli	https://huggingface.co/DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF/blob/be2811d4124ffd89179f7c960a72e428f75d3536/Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q4_K_M.gguf	NOT_VERIFIED
+mmproj-qwen3-8-27b-davidau-turbo-f16-gguf	Qwen3.8 Turbo · Vision F16	Modelli	https://huggingface.co/DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF/blob/ab353d7f77af57062aa62e87eda203610ed24cac/mmproj-F16.gguf	NOT_VERIFIED
+qwen-image-2-1-pack	Qwen Image 2.1 · Pack	ComfyUI	https://huggingface.co/Comfy-Org/Qwen-Image-2.1	NOT_VERIFIED
+qwen3-tts-customvoice-0-6b	Qwen3-TTS · CustomVoice 0.6B	Pinokio	https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice	NOT_VERIFIED
+transcribr-whisper-large-v3	Transcribr · Whisper large-v3	Pinokio	https://huggingface.co/Systran/faster-whisper-large-v3	NOT_VERIFIED

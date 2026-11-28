@@ -20,6 +20,7 @@ mod list_scroll;
 mod mcp;
 mod node_runtime;
 mod external_mcp;
+mod higgsfield;
 mod kimodo_access;
 mod ocr;
 mod remotion_mcp;
@@ -68,7 +69,7 @@ use workspace::{Browser, Process, wide};
 const TITLE: &str = "PeartoLauncher";
 const SEARCH: u16 = 10;
 const FIRST_FIELD: u16 = 30;
-const PAGES: &[&str] = &["Catalog", "Activity", "Log", "Account"];
+const PAGES: &[&str] = &["Catalog", "Activity", "Logs", "Account"];
 const FILTERS: &[&str] = &[
     "Tutti",
     "App",
@@ -79,7 +80,6 @@ const FILTERS: &[&str] = &[
     "Skill",
     catalog_view::INSTALLED_FILTER,
 ];
-const FILTER_LABELS: &[&str] = &["All", "Apps", "Models", "ComfyUI", "Pinokio", "MCP", "Skills", "Installed"];
 const DOWNLOAD_SHORTCUT: u16 = b'2' as u16;
 const LOG_SHORTCUT: u16 = b'J' as u16;
 const WEBVIEW_SHORTCUT: u32 = WM_APP + 1;
@@ -144,6 +144,8 @@ enum Action {
     ImportNexus,
     ListScroll(i32),
     LinkAgent(u8),
+    HiggsfieldConnect,
+    HiggsfieldDisconnect,
     McpImport,
     McpAddUnreal,
     McpCli(bool),
@@ -158,7 +160,7 @@ enum Action {
     CheckUpdates,
     ChatGptLogin,
     ChatGptLogout,
-    ChatGptUsage,
+    AccountUsage(&'static str),
     ChatGptSettings,
     ChatGptDefault,
     CloudAgent(cloud_agents::Agent, cloud_agents::Operation),
@@ -395,6 +397,7 @@ struct App {
     chatgpt_rx: Option<Receiver<Result<chatgpt::Service,String>>>,
     cloud_agent_sessions: [Option<(std::process::Child, cloud_agents::Operation)>; cloud_agents::AGENTS.len()],
     cloud_agent_installs: [Option<Receiver<Result<PathBuf, String>>>; cloud_agents::AGENTS.len()],
+    higgsfield_login: Option<(Receiver<Result<(), String>>, Arc<AtomicBool>)>,
     chatgpt_cancel: Option<Arc<AtomicBool>>,
     workflow_requirements: Vec<String>,
     workflow_error: Option<String>,
@@ -446,7 +449,7 @@ struct App {
     comfy_mcp_setup: Option<ComfyMcpSetup>,
     kimodo_access: Option<kimodo_access::Task>,
     ocr: ocr::Panel,
-    preparing: Option<Receiver<(usize, PathBuf, std::result::Result<PathBuf, String>)>>,
+    preparing: Option<(usize, Receiver<(PathBuf, std::result::Result<PathBuf, String>)>)>,
     download_cleanup: Option<Vec<PathBuf>>,
     nvidia: Option<Receiver<monitor::GpuStatus>>,
     gpu: Option<monitor::GpuStatus>,
@@ -483,20 +486,20 @@ impl App {
             Ok(file) => {
                 lock = Some(file);
                 if let Err(error) = storage::migrate_comfy_outputs(&root) {
-                    message = format!("Migrazione output ComfyUI: {error}");
+                    message = format!("ComfyUI output migration: {error}");
                 }
                 if let Err(error) = storage::seed_workflows(&root) {
-                    message = format!("Preparazione dei workflow non riuscita: {error}");
+                    message = format!("Could not prepare workflows: {error}");
                 }
                 if let Err(error) = storage::seed_artwork(&root) {
-                    message = format!("Preparazione delle copertine non riuscita: {error}");
+                    message = format!("Could not prepare cover art: {error}");
                 }
             }
-            Err(error) => message = format!("Workspace non disponibile: {error}"),
+            Err(error) => message = format!("Workspace unavailable: {error}"),
         }
         if lock.is_some() {
             if let Err(error) = skills::migrate_targets(&root) {
-                message = format!("Migrazione skill condivise: {error}");
+                message = format!("Shared skill migration: {error}");
             }
         }
         let config_path = root.join("Config/settings.json");
@@ -505,7 +508,7 @@ impl App {
                 Ok(saved) => config = saved,
                 Err(error) => {
                     message =
-                        format!("Configurazione illeggibile. Ripristina un backup: {error}");
+                        format!("Could not read the configuration. Restore a backup: {error}");
                     config_valid = false;
                 }
             }
@@ -515,20 +518,20 @@ impl App {
             match installer::migrate_shared_node_profiles(&root, &mut migrated) {
                 Ok(true) => match storage::write_config(&config_path, &migrated) {
                     Ok(()) => config = migrated,
-                    Err(error) => message = format!("Migrazione profili Node non salvata: {error}"),
+                    Err(error) => message = format!("Could not save migrated Node profiles: {error}"),
                 },
                 Ok(false) => {},
-                Err(error) => message = format!("Migrazione del runtime Node condiviso non riuscita: {error}"),
+                Err(error) => message = format!("Shared Node runtime migration failed: {error}"),
             }
             if let Some(profile) = config.profiles.get_mut(catalog_view::COMFY_RUNTIME) {
                 match installer::migrate_comfy_runtime(&root, profile) {
                     Ok(true) => {
                         if let Err(error) = storage::write_config(&config_path, &config) {
-                            message = format!("Migrazione profilo ComfyUI non salvata: {error}");
+                            message = format!("Could not save the migrated ComfyUI profile: {error}");
                         }
                     }
                     Ok(false) => {}
-                    Err(error) => message = format!("Migrazione runtime ComfyUI: {error}"),
+                    Err(error) => message = format!("ComfyUI runtime migration: {error}"),
                 }
             }
         }
@@ -587,6 +590,7 @@ impl App {
             chatgpt, chatgpt_rx:None, chatgpt_cancel:None,
             cloud_agent_sessions: std::array::from_fn(|_| None),
             cloud_agent_installs: std::array::from_fn(|_| None),
+            higgsfield_login: None,
             workflow_requirements: Vec::new(),
             workflow_error: None,
             page: 0,
@@ -743,12 +747,12 @@ impl App {
         let path = Path::new(name);
         if path.components().count() != 1 || !name.ends_with(".log")
             || peartolauncher::safe_relative(name).is_none() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Nome log non valido"));
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid log name"));
         }
         let path = self.root.join("Logs").join(path);
         let meta = fs::symlink_metadata(&path)?;
         if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "File log non valido"));
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid log file"));
         }
         Ok(path)
     }
@@ -772,12 +776,12 @@ impl App {
                 self.toast("The log is still empty.");
                 return;
             }
-            Err(error) => { self.toast(format!("Cannot read log: {error}")); return; }
+            Err(error) => { self.toast(format!("Could not read the log: {error}")); return; }
         };
         if copy_unicode(self.hwnd, &log_view::clipboard_text(&text)) {
-            self.toast(format!("Log copied: {}", name.trim_end_matches(".log")));
+            self.toast(format!("Copied log: {}", name.trim_end_matches(".log")));
         } else {
-            self.toast("Cannot copy to clipboard. Try again.");
+            self.toast("Could not copy to the clipboard. Try again.");
         }
     }
 
@@ -800,7 +804,7 @@ impl App {
         if self._lock.is_some() {
             true
         } else {
-            self.toast("Workspace is open elsewhere or is not writable.");
+            self.toast("The workspace is open elsewhere or is read-only.");
             false
         }
     }
@@ -819,6 +823,7 @@ impl App {
                     || self.config.link_rea != next.link_rea
                     || self.config.link_wiki != next.link_wiki
                     || self.config.link_remotion != next.link_remotion
+                    || self.config.link_higgsfield != next.link_higgsfield
                     || self.config.link_n8n != next.link_n8n
                     || self.config.link_comfy != next.link_comfy
                     || self.config.link_browser_use != next.link_browser_use
@@ -847,7 +852,7 @@ impl App {
             let (Some(bridge), Some(process)) = (&tab.bolt_bridge, &tab.process) else { continue; };
             let router = process.router();
             if let Err(error) = bridge.reload(&self.root, &self.config, router.as_deref(), cloud) {
-                errors.push(format!("{}: aggiornamento risorse condivise non riuscito: {error}", tab.title));
+                errors.push(format!("{}: could not refresh shared resources: {error}", tab.title));
             }
         }
         for error in errors { self.log(error); }
@@ -864,16 +869,16 @@ impl App {
     fn start_cloud_agent(&mut self, agent: cloud_agents::Agent, operation: cloud_agents::Operation) {
         if !self.writable() { return; }
         if !self.config_valid {
-            self.toast("Ripristina la configurazione prima di aprire l’agente.");
+            self.toast("Restore the configuration before opening the agent.");
             return;
         }
         if self.cloud_agent_installs[agent as usize].is_some() { return; }
         if self.cloud_agent_sessions[agent as usize].is_some() {
-            self.toast(format!("Chiudi la finestra di {} prima di continuare.", agent.title()));
+            self.toast(format!("Close the {} window before continuing.", agent.title()));
             return;
         }
         if matches!(operation, cloud_agents::Operation::Open) && self.skill_busy() {
-            self.toast("Attendi la fine dell’aggiornamento delle skill.");
+            self.toast("Wait for the skills update to finish.");
             return;
         }
         let Some(executable) = agent.executable(&self.root, &self.config) else {
@@ -883,7 +888,7 @@ impl App {
                 std::thread::spawn(move || { let _ = tx.send(cloud_agents::install(&root, agent)); });
                 self.cloud_agent_installs[agent as usize] = Some(rx);
             } else {
-                self.toast(format!("Premi Connetti per installare {}.", agent.title()));
+                self.toast(format!("Click Connect to install {}.", agent.title()));
             }
             return;
         };
@@ -907,7 +912,7 @@ impl App {
                 let result = match rx.try_recv() {
                     Ok(result) => Some(result),
                     Err(TryRecvError::Empty) => None,
-                    Err(TryRecvError::Disconnected) => Some(Err("Installazione interrotta.".into())),
+                    Err(TryRecvError::Disconnected) => Some(Err("Installation interrupted.".into())),
                 };
                 if let Some(result) = result {
                     self.cloud_agent_installs[index] = None;
@@ -929,18 +934,18 @@ impl App {
             self.cloud_agent_sessions[index] = None;
             let outcome = match status {
                 Ok(status) if status.success() => match operation {
-                    Login => agent.save_connection(&self.root, true).map(|_| "Account collegato."),
-                    Logout => agent.save_connection(&self.root, false).map(|_| "Account disconnesso."),
+                    Login => agent.save_connection(&self.root, true).map(|_| "Account connected."),
+                    Logout => agent.save_connection(&self.root, false).map(|_| "Account disconnected."),
                     Open => { changed = true; continue; }
                 },
-                Ok(status) => Err(format!("Operazione terminata con {status}.")),
+                Ok(status) => Err(format!("Operation ended with {status}.")),
                 Err(error) => Err(error),
             };
             match outcome {
                 Ok(message) => self.toast(format!("{}: {message}", agent.title())),
                 Err(error) => {
                     self.log(format!("{}: {error}", agent.title()));
-                    self.toast(format!("{}: operazione non riuscita. Consulta i Log.", agent.title()));
+                    self.toast(format!("{}: operation failed. See Logs.", agent.title()));
                 }
             }
             changed = true;
@@ -951,20 +956,20 @@ impl App {
     fn mcp_edit_allowed(&mut self)->bool {
         if !self.writable() || self.skill_busy(){return false;}
         if self.shared_configuration_in_use(){
-            self.toast("Close running agents before changing MCP servers.");return false;
+            self.toast("Close any open agents before changing MCP servers.");return false;
         }
         true
     }
     fn register_external_mcp(&mut self, mut rows:std::collections::BTreeMap<String,peartolauncher::ExternalMcp>) -> bool {
         let mut next=self.config.clone();
         if rows.keys().any(|key|next.external_mcp.contains_key(key)) {
-            if unsafe{MessageBoxW(self.hwnd,wide("Sostituire i server omonimi? Le nuove configurazioni richiederanno una nuova autorizzazione.").as_ptr(),wide("MCP Manager").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return false;}
+            if unsafe{MessageBoxW(self.hwnd,wide("Replace servers with matching names? The new configurations will require authorization again.").as_ptr(),wide("MCP Manager").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return false;}
         }
-        if next.external_mcp.keys().chain(rows.keys()).collect::<std::collections::BTreeSet<_>>().len()>64{self.toast("Massimo 64 server MCP personalizzati.");return false;}
+        if next.external_mcp.keys().chain(rows.keys()).collect::<std::collections::BTreeSet<_>>().len()>64{self.toast("Up to 64 custom MCP servers are supported.");return false;}
         for spec in rows.values_mut() { spec.enabled = false; }
         next.external_mcp.extend(rows);
         if !self.save(next,false) { return false; }
-        self.toast("Servers registered but disabled.");
+        self.toast("Servers registered and switched off.");
         true
     }
     fn set_list_position(&mut self, bar: ListBar, y: i32, grab: i32) {
@@ -1011,7 +1016,7 @@ impl App {
         if sel.selected().is_empty() { return false; }
         let text = log_view::clipboard_text(sel.selected());
         if copy_unicode(self.hwnd,&text) { self.log_selection = None; }
-        else { self.toast("Cannot copy to clipboard. Try again."); }
+        else { self.toast("Could not copy to the clipboard. Try again."); }
         true
     }
 
@@ -1144,7 +1149,7 @@ impl App {
             .unwrap_or("");
         let name = entry
             .map(|i| self.entries[i].name.clone())
-            .unwrap_or_else(|| "Servizio esterno".into());
+            .unwrap_or_else(|| "External service".into());
         let profile = self.config.profiles.get(id).cloned().unwrap_or(Profile {
             name,
             ..Default::default()
@@ -1160,7 +1165,7 @@ impl App {
                 if profile.conpty {
                     "conpty".into()
                 } else if profile.terminal {
-                    "testo".into()
+                    "text".into()
                 } else {
                     String::new()
                 },
@@ -1189,7 +1194,7 @@ impl App {
     fn ensure_runtime(&mut self, id: &str) -> bool {
         if self.runtime_ready(id) || self.runtime_pending(id) { return true; }
         let Some(index) = self.entries.iter().position(|e| e.id == id) else {
-            self.toast(format!("Runtime {id} non disponibile nel Catalogo."));
+            self.toast(format!("Runtime {id} is unavailable in the catalog."));
             return false;
         };
         self.queue_install(index);
@@ -1209,7 +1214,7 @@ impl App {
         {
             self.queue_files(index, |file| files.is_empty() || files.contains(&file));
         } else {
-            self.toast("ComfyUI presente o in coda; nessun pack separato per questo workflow.");
+            self.toast("ComfyUI is installed or queued. This workflow needs no separate pack.");
         }
     }
 
@@ -1249,7 +1254,7 @@ impl App {
             planned.push((index, file_index, path));
         }
         if planned.is_empty() {
-            self.toast("I file selezionati sono già presenti o in coda; eventuale runtime accodato.");
+            self.toast("The selected files are already present or queued. Any required runtime has been queued.");
             return;
         }
         let count = planned.len();
@@ -1269,7 +1274,7 @@ impl App {
                 finished: false, failed: false, rx: None, installer_downloads: Vec::new(),
             });
         }
-        let msg = format!("{label}: {count} file aggiunti alla coda Attività.");
+        let msg = format!("{label}: added {count} files to the Activity queue.");
         self.log(msg.clone());
         self.toast(msg);
     }
@@ -1308,11 +1313,15 @@ impl App {
     fn close_request(&mut self) -> CloseRequest {
         if self.close_after_operation {
             CloseRequest::AlreadyScheduled
+        } else if let Some((_, cancel)) = &self.higgsfield_login {
+            cancel.store(true, Ordering::Release);
+            self.toast("Cancelling Higgsfield sign-in…");
+            CloseRequest::CanceledLogin
         } else if self.chatgpt_rx.is_some() {
             if let Some(cancel) = &self.chatgpt_cancel {
                 cancel.store(true, Ordering::Release);
             }
-            self.toast("Annullamento accesso ChatGPT…");
+            self.toast("Cancelling ChatGPT sign-in…");
             CloseRequest::CanceledLogin
         } else if self.operation_blocks_exit() {
             CloseRequest::ConfirmAfterOperation
@@ -1326,20 +1335,20 @@ impl App {
     fn queue_skill(&mut self, skill: skills::Skill) {
         if !self.writable() || self.skill_rx.is_some() { return; }
         if self.shared_configuration_in_use() {
-            self.toast("Chiudi gli agenti aperti prima di aggiornare le skill."); return;
+            self.toast("Close any open agents before updating skills."); return;
         }
         let Some(index) = self.entries.iter().position(|e| e.id == skill.id) else { return; };
         if self.jobs.iter().any(|j| !j.finished && j.install == Some(index)) { return; }
         self.pending.push_back(self.jobs.len());
         self.jobs.push(Job {
-            request: Download { label: format!("Installa / aggiorna {}", skill.name), root: self.root.clone(),
+            request: Download { label: format!("Install or update {}", skill.name), root: self.root.clone(),
                 path: self.root.join("Config/OnlineSkills").join(skill.id), url: String::new(),
                 sha256: String::new(), cancel: Arc::new(AtomicBool::new(false)) },
             install: Some(index), skill: Some(skill), phase: "In coda".into(),
             received: 0, total: None, rx: None, installer_downloads: Vec::new(), finished: false, failed: false,
         });
         self.show_log(&format!("{}-install.log", skill.id));
-        self.toast(format!("{} aggiunta alla coda Attività.", skill.name));
+        self.toast(format!("Added {} to the Activity queue.", skill.name));
     }
 
     fn router_in_use(&self) -> bool {
@@ -1347,13 +1356,13 @@ impl App {
     }
 
     fn queue_install(&mut self, index: usize) {
-        if self.skill_rx.is_some() {self.toast("Agent operation in progress.");return;}
+        if self.skill_rx.is_some() {self.toast("An agent operation is in progress.");return;}
         if !self.writable() {
             return;
         }
         let entry = &self.entries[index];
         if self.tabs.iter().any(|tab| tab.id == entry.id || (matches!(entry.id.as_str(), "browser-use" | "rea" | "llm-wiki") && skills::is_shared_client(&tab.id))) || (entry.id == "llama-cpp-cuda-dflash2" && self.router_in_use()) {
-            self.toast("Chiudi l'applicazione (e gli agenti per Browser Use) prima di aggiornare.");
+            self.toast("Close the application before updating. For Browser Use, close the agents too.");
             return;
         }
         if !installer::supported(&entry.id)
@@ -1372,7 +1381,7 @@ impl App {
         self.pending.push_back(self.jobs.len());
         self.jobs.push(Job {
             request: Download {
-                label: format!("Installa {}", entry.name),
+                label: format!("Install {}", entry.name),
                 root: self.root.clone(),
                 path: self.root.join("Apps").join(&entry.id),
                 url: String::new(),
@@ -1390,7 +1399,7 @@ impl App {
             failed: false,
         });
         self.show_log(&install_log);
-        self.toast("Installation added to the activity queue.");
+        self.toast("Installation added to the Activity queue.");
     }
 
     fn llm_path(&self, id: &str) -> Option<PathBuf> {
@@ -1458,11 +1467,11 @@ impl App {
             return;
         }
         if skills::is_shared_client(&id) && (self.chatgpt_rx.is_some() || self.skill_busy()) {
-            self.toast("Attendi il completamento dell’operazione agente.");
+            self.toast("Wait for the agent operation to finish.");
             return;
         }
         if skills::is_shared_client(&id) && self.runtime_pending(&id) {
-            self.toast("Attendi il completamento dell’installazione dell’agente.");
+            self.toast("Wait for the agent installation to finish.");
             return;
         }
         if let Some(index) = self.tabs.iter().position(|tab| tab.id == id) {
@@ -1482,7 +1491,7 @@ impl App {
             && !kimodo_access::Task::uses_external_encoder()
         {
             if self.kimodo_access.is_some() {
-                self.toast("Controllo accesso Kimodo già in corso.");
+                self.toast("A Kimodo access check is already in progress.");
             } else {
                 self.begin_kimodo_access(false);
             }
@@ -1496,7 +1505,7 @@ impl App {
             if !profile.managed || !exe.file_name().is_some_and(|n|n.eq_ignore_ascii_case("node.exe"))
                 || !cwd.join("node_modules/vite/bin/vite.js").is_file()
                 || !cwd.join(installer::BOLT_AGENT_FIX_MARKER).is_file() {
-                self.toast("bolt.diy: installa la versione integrata dal Catalogo. Il profilo precedente non viene eseguito.");
+                self.toast("bolt.diy: install the integrated version from the catalog. The old profile cannot be launched.");
                 if let Some(i)=entry { self.queue_install(i); } return;
             }
             profile.args=installer::BOLT_ARGS.into();
@@ -1507,8 +1516,8 @@ impl App {
         if id == "pinokio" && profile.managed && profile.endpoint.is_empty() {
             if let Some(index) = entry {
                 self.queue_install(index);
-                self.toast("Pinokio: aggiornamento alla modalità integrata accodato. Apri al termine.");
-            } else { self.toast("Aggiorna Pinokio dal Catalogo per avviarlo nella finestra integrata."); }
+                self.toast("Pinokio: the integrated version update is queued. Open it when the update finishes.");
+            } else { self.toast("Update Pinokio from the catalog to open it in the launcher window."); }
             return;
         }
         if id == "comfyui-easy-install" && profile.managed {
@@ -1522,15 +1531,15 @@ impl App {
                 return;
             };
             if let Err(error) = installer::configure_comfy_mode(&self.root, &mut profile, mode) {
-                self.toast(format!("Modalità ComfyUI: {error}"));
+                self.toast(format!("ComfyUI launch mode: {error}"));
                 return;
             }
         }
         if skills::is_shared_client(&id) && self.jobs.iter().any(|j| !j.finished && j.install.is_some_and(|i| matches!(self.entries[i].id.as_str(), "browser-use" | "rea" | "llm-wiki"))) {
-            self.toast("Attendi il completamento dell’installazione MCP prima di avviare gli agenti."); return;
+            self.toast("Wait for the MCP installation to finish before opening the agents."); return;
         }
         if id == job_queue::LLAMA_RUNTIME {
-            self.toast("llama.cpp è una dipendenza. Apri DeepSeek Harness, Atomic Agent o LLM Wiki."); return;
+            self.toast("llama.cpp is a dependency. Open DeepSeek Harness, Atomic Agent, or LLM Wiki."); return;
         }
         // Managed agents and LLM Wiki share one authenticated router and GPU model.
         let cloud = if profile.managed && skills::is_shared_client(&id) {self.chatgpt.as_ref().map(|s|s.connection().clone())}else{None};
@@ -1542,13 +1551,13 @@ impl App {
                 let current = atomic_router::preset(&self.root, &self.config).map(|(_, aliases)| aliases).unwrap_or_default();
                 let mut active = router.aliases().to_vec(); let mut expected = current.clone();
                 active.sort(); expected.sort();
-                if active != expected { self.toast("Catalogo LLM modificato: chiudi tutti gli agenti e riaprili per sincronizzare i modelli."); return; }
+                if active != expected { self.toast("The LLM catalog changed. Close and reopen all agents to sync the models."); return; }
                 agent_models = current;
             }
             else if let Ok((_, aliases)) = atomic_router::preset(&self.root, &self.config) { agent_models = aliases; }
             if !agent_models.is_empty() {
                 if self.tabs.iter().any(|t| t.id=="llama-cpp-cuda-dflash2" && t.process.is_some()) || self.jobs.iter().any(|j| !j.finished && j.install.is_some_and(|i| self.entries[i].id=="llama-cpp-cuda-dflash2")) {
-                    self.toast("Chiudi llama.cpp o termina il suo aggiornamento prima di aprire gli agenti locali."); return;
+                    self.toast("Close llama.cpp or finish updating it before opening local agents."); return;
                 }
                 if let Err(error) = atomic_router::prerequisites(&self.root, &self.config) {
                     // Launch never queues installations; use the Catalog instead.
@@ -1556,7 +1565,7 @@ impl App {
                 }
                 if let Some(i) = agent_models.iter().position(|m| m == &self.config.llm_default) { agent_models.swap(0,i); }
             } else if id == "atomic-agent" && self.config.atomic_router && cloud.is_none() {
-                self.toast("No compatible GGUF model installed."); return;
+                self.toast("No compatible GGUF model is installed."); return;
             }
         }
         if id == "atomic-agent" && profile.managed && profile.endpoint.is_empty() {
@@ -1567,28 +1576,28 @@ impl App {
         let dsh_web = id == "deepseek-harness" && profile.managed;
         if dsh_web {
             if let Err(error) = dsh_web::configure(&mut profile) {
-                self.log(format!("DeepSeek Harness: configurazione avvio non riuscita: {error}"));
+                self.log(format!("DeepSeek Harness: could not configure startup: {error}"));
                 self.toast(error); return;
             }
         }
         if let Err(error) = mcp::configure_agent(&self.root, &self.config, &id, &mut profile, &agent_models, cloud.as_ref()) {
-            self.log(format!("{id}: configurazione collegamenti non riuscita: {error}"));
-            self.toast(format!("Collegamenti agente: {error}")); return;
+            self.log(format!("{id}: could not configure integrations: {error}"));
+            self.toast(format!("Agent integrations: {error}")); return;
         }
         if profile.managed && skills::is_shared_client(&id) {
             let status=mcp::registry_status(&self.root,&self.config,&id);
-            self.log(format!("{id}: configurazione MCP sincronizzata ({} server registrati)",status.len()));
+            self.log(format!("{id}: synced MCP configuration ({} servers registered)",status.len()));
             for line in status {self.log(format!("{id}: {line}"));}
         }
         if profile.managed && installer::audio_model_id(&id).is_some() && !installer::audio_model_ready(&self.root,&self.entries,&id) {
-            self.toast("Modello audio incompleto. Usa Installa sulla scheda per recuperare i file.");
+            self.toast("The audio model is incomplete. Click Install on its card to recover the files.");
             return;
         }
         let document_panel = id == ocr::ID && profile.managed;
         if document_panel {
             let Some(files) = self.ocr_model_paths() else {
                 self.toast(
-                    "Pack MiniCPM-OCR incompleto o non valido. Usa Installa sulla scheda MiniCPM-OCR per recuperare i file.",
+                    "The MiniCPM-OCR pack is incomplete or invalid. Click Install on the MiniCPM-OCR card to recover the files.",
                 );
                 return;
             };
@@ -1602,7 +1611,7 @@ impl App {
         ) && profile.managed
             && let Err(error) = installer::configure_comfy(&self.root, &id, &mut profile)
         {
-            self.toast(format!("Configurazione di ComfyUI non riuscita: {error}"));
+            self.toast(format!("Could not configure ComfyUI: {error}"));
             return;
         }
         if !profile.endpoint.is_empty() && !profile.terminal {
@@ -1644,30 +1653,30 @@ impl App {
                 match atomic_router::Router::start(&self.root, &self.config) {
                     Ok(router) => agent_router = Some(std::rc::Rc::new(router)),
                     Err(error) => {
-                        self.log(format!("{}: avvio router locale non riuscito: {error}", tab.title));
-                        self.toast(format!("Router locale: {error}")); return;
+                        self.log(format!("{}: could not start the local router: {error}", tab.title));
+                        self.toast(format!("Local router: {error}")); return;
                     }
                 }
             }
             if matches!(tab.id.as_str(), "bolt-diy" | "n8n") && profile.managed {
                 match bolt_bridge::Bridge::start(&self.root,&self.config,agent_router.as_deref(),cloud.as_ref()) {
-                    Ok(Some(bridge))=>{self.log(format!("{}: {} modelli condivisi",tab.id,bridge.count()));self.log(format!("{}: {} MCP, {} istruzioni skill condivise",tab.id,bridge.mcp_count(),bridge.skill_count()));tab.bolt_bridge=Some(bridge);},
-                    Ok(None)=>self.log(format!("{}: nessun modello locale o ChatGPT disponibile",tab.id)),
+                    Ok(Some(bridge))=>{self.log(format!("{}: {} shared models",tab.id,bridge.count()));self.log(format!("{}: {} MCP servers and {} shared skill instructions",tab.id,bridge.mcp_count(),bridge.skill_count()));tab.bolt_bridge=Some(bridge);},
+                    Ok(None)=>self.log(format!("{}: no local or ChatGPT model is available",tab.id)),
                     Err(e)=>{self.toast(e);return;}
                 }
             }
             if tab.id == "llm-wiki" && profile.managed {
                 let key = agent_router.as_ref().map(|r|r.key()).unwrap_or("");
                 if let Err(error) = wiki_models::configure(&self.root, &self.config, &agent_models, key, cloud.as_ref()) {
-                    self.log(format!("LLM Wiki: configurazione modelli non riuscita: {error}"));
+                    self.log(format!("LLM Wiki: could not configure models: {error}"));
                     self.toast(format!("LLM Wiki: {error}")); return;
                 }
-                self.log(format!("LLM Wiki: {} preset LLM locali sincronizzati", agent_models.len()));
+                self.log(format!("LLM Wiki: {} local LLM presets synced", agent_models.len()));
             }
             match workspace::spawn_managed(&self.root, &tab.id, &profile, agent_router, cloud.as_ref(), tab.bolt_bridge.as_ref()) {
                 Ok(process) => tab.process = Some(process),
                 Err(e) => {
-                    self.toast(format!("Launch failed: {e}"));
+                    self.toast(format!("Could not start: {e}"));
                     self.log(format!("{}: {e}", profile.name));
                     self.show_log(&format!("{}.log", tab.id));
                     return;
@@ -1675,13 +1684,13 @@ impl App {
             }
         }
         if dsh_web {
-            tab.status = "Avvio DeepSeek Harness: attesa interfaccia web…".into();
+            tab.status = "Starting DeepSeek Harness. Waiting for the web interface…".into();
         } else if let Some(url) = tab.process.as_ref().and_then(|p| p.terminal_url()) {
             tab.embedded_terminal = true;
             let browser_dir = self.root.join("WebView2").join(&tab.id);
             match storage::managed_dir(&self.root, &browser_dir) {
                 Ok(()) => {
-                    tab.status = "Apertura della scheda web…".into();
+                    tab.status = "Opening web tab…".into();
                     tab.browser = Some(workspace::create_browser(
                         self.hwnd, &browser_dir, &self.root.join("Downloads"), url,
                     ));
@@ -1689,9 +1698,9 @@ impl App {
                 Err(error) => tab.status = error.to_string(),
             }
         } else if tab.terminal {
-            tab.status = "Terminale avviato".into();
+            tab.status = "Terminal started".into();
         } else if !tab.endpoint.is_empty() {
-            tab.status = "Verifica dell’endpoint in corso…".into();
+            tab.status = "Checking the endpoint…".into();
             let health = web_url(&profile.endpoint).and_then(|url| {
                 if profile.health.is_empty() {
                     Some(url)
@@ -1709,9 +1718,9 @@ impl App {
                 ));
             }
         } else {
-            tab.status = if tab.id == "llm-wiki" { "LLM Wiki · finestra nativa avviata.".into() } else { "Finestra esterna avviata.".into() };
+            tab.status = if tab.id == "llm-wiki" { "LLM Wiki native window started.".into() } else { "External window started.".into() };
         }
-        self.log(format!("{}: avvio richiesto{}", tab.title,
+        self.log(format!("{}: launch requested{}", tab.title,
             comfy_mode.map(|mode| format!(" · {}", mode.label())).unwrap_or_default()));
         self.show_log(&format!("{}.log", tab.id));
         if tab.process.as_ref().is_some_and(|p| p.owns_router()) { self.show_log("atomic-router.log"); }
@@ -1741,7 +1750,7 @@ impl App {
         if let Some(process) = &self.tabs[i].process
             && let Err(error) = process.stop()
         {
-            let message = format!("Arresto di {} non riuscito: {error}", self.tabs[i].title);
+            let message = format!("Could not stop {}: {error}", self.tabs[i].title);
             self.toast(&message);
             self.log(message);
             return;
@@ -1753,7 +1762,7 @@ impl App {
         if let Some(browser) = &tab.browser {
             workspace::close_browser(browser);
         }
-        self.log(format!("{}: scheda chiusa", tab.title));
+        self.log(format!("{}: tab closed", tab.title));
         // Closing a tab or stopping its process also closes its log in the UI.
         // Keep installation logs and files on disk; the shared router stays visible
         // while any remaining tab owns it. A later launch calls show_log().
@@ -1776,7 +1785,7 @@ impl App {
         match kimodo_access::Task::start(&self.root, profile, login) {
             Ok(task) => {
                 self.kimodo_access = Some(task);
-                self.toast(if login { "Connessione a Hugging Face…" } else { "Verifica accesso al modello di Kimodo…" });
+                self.toast(if login { "Connecting to Hugging Face…" } else { "Checking access to the Kimodo model…" });
             }
             Err(error) => self.toast(format!("Kimodo: {error}")),
         }
@@ -1787,21 +1796,21 @@ impl App {
         let Some(event) = self.kimodo_access.as_mut().and_then(kimodo_access::Task::poll) else { return false; };
         if let Event::Browser { url, code } = event {
             if !url.contains(&code) {
-                let prompt = format!("Codice Hugging Face: {code}\n\nPremi OK per copiarlo e aprire il browser. Incollalo nella pagina di autorizzazione.");
+                let prompt = format!("Hugging Face code: {code}\n\nClick OK to copy it and open your browser. Paste it into the authorization page.");
                 if unsafe { MessageBoxW(self.hwnd, wide(prompt).as_ptr(), wide("Sign in to Hugging Face").as_ptr(), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK {
                     self.kimodo_access = None;
                     return true;
                 }
                 if !copy_unicode(self.hwnd, &code) {
-                    let prompt = format!("Il codice è {code}. Digitalo nella pagina di autorizzazione.");
+                    let prompt = format!("Your code is {code}. Enter it on the authorization page.");
                     unsafe { MessageBoxW(self.hwnd, wide(prompt).as_ptr(), wide("Sign in to Hugging Face").as_ptr(), MB_OK | MB_ICONINFORMATION); }
                 }
             }
             if open_shell(self.hwnd, &url) {
-                self.toast("Completa l’accesso a Hugging Face nel browser.");
+                self.toast("Finish signing in to Hugging Face in your browser.");
             } else {
                 self.kimodo_access = None;
-                self.toast("Impossibile aprire il browser. Premi Apri per riprovare.");
+                self.toast("Could not open the browser. Click Open to try again.");
             }
             return true;
         }
@@ -1814,23 +1823,23 @@ impl App {
             }
             Event::SignedIn => self.begin_kimodo_access(false),
             Event::SignIn => {
-                let prompt = "L’encoder di testo di Kimodo richiede l’accesso a Hugging Face. Accedere nel browser?";
+                let prompt = "The Kimodo text encoder requires a Hugging Face account. Sign in through your browser?";
                 if unsafe { MessageBoxW(self.hwnd, wide(prompt).as_ptr(), wide("Sign in to Hugging Face").as_ptr(), MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) } == IDYES {
                     self.begin_kimodo_access(true);
                 }
             }
             Event::AccessRequired => {
-                let prompt = "L’account non ha accesso a Meta Llama 3 8B Instruct. Aprire la pagina del modello? Dopo l’approvazione, premi di nuovo Apri su Kimodo.";
+                let prompt = "Your account does not have access to Meta Llama 3 8B Instruct. Open the model page? Once approved, click Open on the Kimodo card again.";
                 if unsafe { MessageBoxW(self.hwnd, wide(prompt).as_ptr(), wide("Request model access").as_ptr(), MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) } == IDYES
                     && !open_shell(self.hwnd, kimodo_access::MODEL_PAGE)
                 {
-                    self.toast("Impossibile aprire la pagina del modello.");
+                    self.toast("Could not open the model page.");
                 }
             }
-            Event::InvalidEnvironmentToken => self.toast("Il token Hugging Face impostato nell’ambiente è scaduto o non valido."),
-            Event::InvalidBrowserLink => self.toast("Hugging Face ha restituito un link di accesso non riconosciuto."),
-            Event::CheckFailed => self.toast("Verifica dell’accesso al modello non riuscita. Premi Apri per riprovare."),
-            Event::SignInFailed => self.toast("Accesso a Hugging Face non completato. Premi Apri per riprovare."),
+            Event::InvalidEnvironmentToken => self.toast("The Hugging Face environment token has expired or is invalid."),
+            Event::InvalidBrowserLink => self.toast("Hugging Face returned an unrecognized sign-in link."),
+            Event::CheckFailed => self.toast("Could not verify access to the model. Click Open to try again."),
+            Event::SignInFailed => self.toast("Hugging Face sign-in did not complete. Click Open to try again."),
             Event::Browser { .. } => unreachable!(),
         }
         true
@@ -1839,7 +1848,7 @@ impl App {
     fn cancel_ocr(&mut self) {
         if let Some(task) = &self.ocr.task {
             task.cancel.store(true, Ordering::Relaxed);
-            self.ocr.status = "Annullamento…".into();
+            self.ocr.status = "Cancelling…".into();
         }
     }
 
@@ -1853,7 +1862,7 @@ impl App {
                     self.ocr.task = None;
                     match result {
                         Ok(files) => {
-                            self.ocr.status = if files.pages == 1 { "1 pagina convertita".into() } else { format!("{} pagine convertite", files.pages) };
+                            self.ocr.status = if files.pages == 1 { "1 page converted".into() } else { format!("{} pages converted", files.pages) };
                             self.ocr.result = Some(files);
                         }
                         Err(error) => self.ocr.status = error,
@@ -1861,7 +1870,7 @@ impl App {
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.ocr.task = None;
-                    self.ocr.status = "Conversione interrotta. Consulta i Log.".into();
+                    self.ocr.status = "Conversion interrupted. See Logs.".into();
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
             }
@@ -1874,7 +1883,7 @@ impl App {
         let mut next = self.config.clone();
         next.link_comfy = true;
         next.agent_links_configured = true;
-        if self.save(next, false) { self.toast("MCP ComfyUI acceso."); }
+        if self.save(next, false) { self.toast("ComfyUI MCP is on."); }
     }
 
     fn start_comfy_mcp_setup(&mut self, enable: bool) {
@@ -1903,6 +1912,20 @@ impl App {
 
     fn tick(&mut self) -> bool {
         let mut changed = self.poll_kimodo_access() | self.poll_ocr() | self.poll_cloud_agents();
+        if let Some((receiver, _)) = &self.higgsfield_login {
+            use std::sync::mpsc::TryRecvError;
+            let result = match receiver.try_recv() {
+                Ok(result) => Some(result),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => Some(Err("Higgsfield sign-in interrupted.".into())),
+            };
+            if let Some(result) = result {
+                self.higgsfield_login = None;
+                self.sync_live_bridges();
+                self.toast(result.map_or_else(|e| e, |_| "Higgsfield connected. Turn on MCP in Account.".into()));
+                changed = true;
+            }
+        }
         if let Some((result, enable)) = self.comfy_mcp_setup.as_ref().map(|task| (task.rx.try_recv(), task.enable)) {
             match result {
                 Ok(Ok(downloads)) => {
@@ -1912,7 +1935,7 @@ impl App {
                     if enable && additional_mcp::present(&self.root, &self.config, additional_mcp::COMFY) {
                         self.enable_comfy_mcp();
                     } else {
-                        self.toast("Connettore ComfyUI pronto.");
+                        self.toast("ComfyUI connector ready.");
                         self.sync_live_bridges();
                     }
                     changed = true;
@@ -1920,12 +1943,12 @@ impl App {
                 Ok(Err(error)) => {
                     self.comfy_mcp_setup = None;
                     self.log(format!("ComfyUI MCP: {error}"));
-                    self.toast("Installazione ComfyUI MCP non riuscita. Consulta comfy-mcp-install.log.");
+                    self.toast("ComfyUI MCP installation failed. See comfy-mcp-install.log.");
                     changed = true;
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.comfy_mcp_setup = None;
-                    self.toast("Installazione ComfyUI MCP interrotta.");
+                    self.toast("ComfyUI MCP installation interrupted.");
                     changed = true;
                 }
                 _ => {}
@@ -1945,19 +1968,19 @@ impl App {
                     self.blender_setup=None;
                     if self.register_external_mcp(std::iter::once(("blender".to_owned(),spec)).collect()) {
                         self.download_cleanup.get_or_insert_default().extend(downloads);
-                        let _ = installer::append_install_log(&self.root, "blender-mcp", "[Launcher] Installazione completata");
+                        let _ = installer::append_install_log(&self.root, "blender-mcp", "[Launcher] Installation complete");
                         self.hide_log("blender-mcp-install.log");
-                        self.log("Blender: installazione del server ed estensione completata. Verifica la connessione con Blender aperto.".to_owned());
+                        self.log("Blender: server and extension installed. Open Blender to check the connection.".to_owned());
                     } else {
-                        let _ = installer::append_install_log(&self.root, "blender-mcp", "[Launcher] ERRORE: registrazione del server non completata");
+                        let _ = installer::append_install_log(&self.root, "blender-mcp", "[Launcher] ERROR: failed to register the server");
                     }
                     changed=true;
                 }
-                Ok(Err(error))=>{self.blender_setup=None;let message=format!("Blender: {error}. Consulta blender-mcp-install.log.");self.log(message.clone());self.toast(message);changed=true;}
+                Ok(Err(error))=>{self.blender_setup=None;let message=format!("Blender: {error}. See blender-mcp-install.log.");self.log(message.clone());self.toast(message);changed=true;}
                 Err(std::sync::mpsc::TryRecvError::Disconnected)=>{
                     self.blender_setup=None;
-                    let _ = installer::append_install_log(&self.root, "blender-mcp", "[Launcher] ERRORE: installazione interrotta");
-                    self.toast("Installazione Blender interrotta.");
+                    let _ = installer::append_install_log(&self.root, "blender-mcp", "[Launcher] ERROR: installation interrupted");
+                    self.toast("Blender installation interrupted.");
                     changed=true;
                 }
                 _=>{}
@@ -1969,11 +1992,11 @@ impl App {
                 self.skill_rx = None;
                 self.delegate_cancel = None;
                 self.sync_live_bridges();
-                let msg = match result { Ok(msg) => msg, Err(e) => format!("Operazione agente: {e}") };
+                let msg = match result { Ok(msg) => msg, Err(e) => format!("Agent operation: {e}") };
                 self.log(msg.clone()); self.toast(msg); changed = true;
             }
             Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
-                self.skill_rx = None; self.delegate_cancel = None; self.toast("Operazione agente interrotta."); changed = true;
+                self.skill_rx = None; self.delegate_cancel = None; self.toast("Agent operation interrupted."); changed = true;
             }
             _ => {}
         }
@@ -1981,7 +2004,7 @@ impl App {
             self.model_rx = None;
             match reply {
                 Ok(files) => { self.model_files = files; self.model_scanned = true; self.list_offset = 0; },
-                Err(error) => { self.model_scanned = false; self.toast(format!("Inventario modelli non disponibile: {error}")); },
+                Err(error) => { self.model_scanned = false; self.toast(format!("Model inventory unavailable: {error}")); },
             }
             changed = true;
         }
@@ -1995,7 +2018,7 @@ impl App {
                     match rx.try_recv() {
                         Ok(Event::Phase(phase)) => {
                             if job.phase != phase {
-                                logs.push(format!("{}: {phase}", job.request.label));
+                                logs.push(format!("{}: {}", job.request.label, catalog_status::phase_detail(phase)));
                             }
                             if phase != "Verifica" && phase != "Download" {
                                 job.received = 0;
@@ -2019,7 +2042,7 @@ impl App {
                                 Ok(Event::Done(result)) => result,
                                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                                    Err("Trasferimento interrotto".into())
+                                    Err("Transfer interrupted".into())
                                 }
                                 _ => unreachable!(),
                             };
@@ -2032,15 +2055,15 @@ impl App {
                                     if let Some(index) = job.install {
                                         activations.push((job_index, index, profile));
                                     }
-                                    "Registrazione del profilo".into()
+                                    "Registering profile".into()
                                 }
                                 Ok(None) => {
                                     self.download_cleanup.get_or_insert_default().append(&mut job.installer_downloads);
-                                    "Completato".into()
+                                    "Complete".into()
                                 }
                                 Err(error) => error,
                             };
-                            logs.push(format!("{}: {}", job.request.label, job.phase));
+                            logs.push(format!("{}: {}", job.request.label, catalog_status::phase_detail(&job.phase)));
                             job.rx = None;
                             changed = true;
                             break;
@@ -2053,9 +2076,9 @@ impl App {
             let active = self.activate_version(index, profile);
             self.jobs[job_index].failed = !active;
             self.jobs[job_index].phase = if active {
-                "Installato".into()
+                "Installed".into()
             } else {
-                "Versione preparata. Registrazione del profilo non riuscita.".into()
+                "Version prepared. Failed to register the profile.".into()
             };
             if active {
                 self.download_cleanup.get_or_insert_default()
@@ -2067,9 +2090,9 @@ impl App {
             let job = &self.jobs[job_index];
             let Some(index) = job.install else { continue; };
             let message = if job.failed {
-                format!("[Launcher] ERRORE: {}", job.phase)
+                format!("[Launcher] ERROR: {}", catalog_status::phase_detail(&job.phase))
             } else {
-                "[Launcher] Installazione completata".into()
+                "[Launcher] Installation complete".into()
             };
             let _ = installer::append_install_log(&self.root, &self.entries[index].id, &message);
             if let Some(index) = completed_install_log(&self.jobs, job_index) {
@@ -2077,24 +2100,24 @@ impl App {
                 self.hide_log(&name);
             }
         }
-        let preparation = self.preparing.as_ref().map(|rx| rx.try_recv());
+        let preparation = self.preparing.as_ref().map(|(entry, rx)| rx.try_recv().map(|data| (*entry, data)));
         match preparation {
-            Some(Ok((entry, download, result))) => {
+            Some(Ok((entry, (download, result)))) => {
                 self.preparing = None;
                 match result {
                     Ok(folder) => {
                         self.download_cleanup.get_or_insert_default().push(download);
-                        self.toast("Versione preparata. Seleziona il programma di avvio.");
-                        self.log(format!("{}: versione preparata", self.entries[entry].name));
+                        self.toast("Version prepared. Select the executable to launch.");
+                        self.log(format!("{}: version prepared", self.entries[entry].name));
                         self.use_version(entry, folder);
                     }
-                    Err(error) => self.toast(format!("Preparazione non riuscita: {error}")),
+                    Err(error) => self.toast(format!("Preparation failed: {error}")),
                 }
                 changed = true;
             }
             Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
                 self.preparing = None;
-                self.toast("Preparazione interrotta.");
+                self.toast("Preparation interrupted.");
                 changed = true;
             }
             _ => {}
@@ -2112,11 +2135,11 @@ impl App {
                     continue;
                 }
                 if let Err(error) = storage::remove_installer_download(&self.root, &path) {
-                    logs.push(format!("Pulizia download non riuscita per {}: {error}", path.display()));
+                    logs.push(format!("Could not remove download {}: {error}", path.display()));
                 }
             }
             if let Err(error) = storage::prune_empty_download_dirs(&self.root) {
-                logs.push(format!("Pulizia cartelle di download non riuscita: {error}"));
+                logs.push(format!("Could not clean up download folders: {error}"));
             }
         }
         let active = self.jobs.iter().filter(|j| j.rx.is_some())
@@ -2145,11 +2168,11 @@ impl App {
                 job.finished = true;
                 job.failed = true;
                 let name = if runtime == catalog_view::PINOKIO_RUNTIME { "Pinokio" } else { "llama.cpp" };
-                job.phase = format!("{name} non disponibile. Riprova l’installazione.");
+                job.phase = format!("{name} is unavailable. Retry the installation.");
                 let message = format!("{}: {}", job.request.label, job.phase);
                 if let Some(index) = job.install {
                     let _ = installer::append_install_log(&self.root, &self.entries[index].id,
-                        &format!("[Launcher] ERRORE: {message}"));
+                        &format!("[Launcher] ERROR: {message}"));
                 }
                 logs.push(message);
                 changed = true;
@@ -2193,11 +2216,11 @@ impl App {
                     workspace::close_browser(&browser);
                 }
                 tab.status = match exit_code {
-                    Some(101) if tab.id == "llm-wiki" => "LLM Wiki: errore di avvio (101). Consulta Logs/llm-wiki.log.".into(),
-                    Some(code) => format!("Processo terminato (codice {code}). Consulta i Log."),
-                    None => "Processo terminato. Consulta i Log.".into(),
+                    Some(101) if tab.id == "llm-wiki" => "LLM Wiki: startup error (101). See Logs/llm-wiki.log.".into(),
+                    Some(code) => format!("Process exited with code {code}. See Logs."),
+                    None => "Process exited. See Logs.".into(),
                 };
-                logs.push(format!("{}: processo terminato", tab.title));
+                logs.push(format!("{}: process exited", tab.title));
                 changed = true;
             }
             if let Some(deadline) = tab.dsh_deadline {
@@ -2206,7 +2229,7 @@ impl App {
                     let browser_dir = self.root.join("WebView2").join(&tab.id);
                     match storage::managed_dir(&self.root, &browser_dir) {
                         Ok(()) => {
-                            tab.status = "Apertura della scheda web…".into();
+                            tab.status = "Opening web tab…".into();
                             tab.browser = Some(workspace::create_browser(self.hwnd, &browser_dir,
                                 &self.root.join("Downloads"), &url));
                         }
@@ -2215,8 +2238,8 @@ impl App {
                     changed = true;
                 } else if Instant::now() >= deadline {
                     tab.dsh_deadline = None;
-                    tab.status = "URL di avvio DSH non ricevuto. Consulta i Log e riapri la scheda.".into();
-                    logs.push(format!("{}: timeout avvio web", tab.title));
+                    tab.status = "DSH did not report a startup URL. See Logs and reopen the tab.".into();
+                    logs.push(format!("{}: web startup timed out", tab.title));
                     changed = true;
                 }
             }
@@ -2226,10 +2249,10 @@ impl App {
                 match result {
                     Ok(_) if tab.ocr_ready.is_some() => {
                         tab.ocr_ready = Some(true);
-                        tab.status = "Motore OCR pronto".into();
+                        tab.status = "OCR engine ready".into();
                     }
                     Ok(n8n_needs_owner) if tab.browser.is_none() => {
-                        tab.status = "Apertura della scheda web…".into();
+                        tab.status = "Opening web tab…".into();
                         let browser_dir = self.root.join("WebView2").join(&tab.id);
                         let url = if n8n_needs_owner { "http://127.0.0.1:5678/setup" } else { &tab.endpoint };
                         match storage::managed_dir(&self.root, &browser_dir) {
@@ -2255,7 +2278,7 @@ impl App {
                             .as_ref()
                             .is_some_and(|browser| matches!(&*browser.borrow(), Some(Ok(_))))
                         {
-                            tab.status = "Endpoint raggiungibile".into();
+                            tab.status = "Endpoint reachable".into();
                         }
                     }
                     Err(error) => {
@@ -2278,7 +2301,7 @@ impl App {
                 tab.health = Some(workspace::check(url.clone(), String::new(), 1, n8n_start));
             }
             if let Some(browser) = &tab.browser {
-                if tab.status == "Apertura della scheda web…" {
+                if tab.status == "Opening web tab…" {
                     if let Some(result) = &*browser.borrow() {
                         tab.status = match result {
                             Ok(_) => "WebView2".into(),
@@ -2291,11 +2314,11 @@ impl App {
             if let Some(mut pending) = tab.pending_workflow.take() {
                 let mut keep = true;
                 if Instant::now() >= pending.deadline {
-                    logs.push(format!("{}: editor non pronto; apri il workflow dalla lista interna di ComfyUI.", tab.title));
+                    logs.push(format!("{}: the editor is not ready. Open the workflow from the ComfyUI list.", tab.title));
                     keep = false;
                 } else if let Some(rx) = &pending.result {
                     match rx.try_recv() {
-                        Ok(Ok(true)) => { logs.push(format!("{}: richiesta apertura workflow inviata all'editor.", tab.title)); keep = false; }
+                        Ok(Ok(true)) => { logs.push(format!("{}: requested the editor to open the workflow.", tab.title)); keep = false; }
                         Ok(Ok(false)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => { pending.result = None; }
                         Ok(Err(error)) => { logs.push(format!("{}: {error}",tab.title)); keep = false; }
                         Err(std::sync::mpsc::TryRecvError::Empty) => (),
@@ -2492,7 +2515,7 @@ fn open_shell(hwnd: HWND, value: impl AsRef<std::ffi::OsStr>) -> bool {
 fn blender_folder_picker(hwnd: HWND) -> Option<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Shell::{BROWSEINFOW, SHBrowseForFolderW, SHGetPathFromIDListW, BIF_RETURNONLYFSDIRS, BIF_NEWDIALOGSTYLE};
-    let title=wide("Seleziona la cartella di installazione di Blender (blender.exe)");
+    let title=wide("Select the Blender installation folder (blender.exe)");
     let mut display_name=[0u16;260];
     let mut path=[0u16;260];
     unsafe {
@@ -2536,24 +2559,24 @@ impl App {
         let entry = &self.entries[index];
         let label = entry.name.clone();
         if self.tabs.iter().any(|t| t.id == entry.id || (matches!(entry.id.as_str(), "browser-use" | "rea" | "llm-wiki") && skills::is_shared_client(&t.id))) || (entry.id == "llama-cpp-cuda-dflash2" && self.router_in_use()) {
-            self.toast("Versione preparata: chiudi l'applicazione prima di attivarla."); return false;
+            self.toast("Version prepared. Close the application before activating it."); return false;
         }
         let mut next = self.config.clone();
         next.profiles.insert(entry.id.clone(), profile);
         if self.save(next, false) {
-            self.toast(format!("{label} pronto. Usa Apri dalla scheda."));
-            self.log(format!("{label}: versione installata e attivata"));
+            self.toast(format!("{label} is ready. Click Open on its card."));
+            self.log(format!("{label}: version installed and activated"));
             true
         } else {
             self.log(format!(
-                "{label}: versione installata, attivazione non riuscita"
+                "{label}: version installed but activation failed"
             ));
             false
         }
     }
 
     fn use_version(&mut self, entry: usize, folder: PathBuf) {
-        if self.skill_busy() {self.toast("Agent operation in progress.");return;}
+        if self.skill_busy() {self.toast("An agent operation is in progress.");return;}
         if let Ok(profile) = installer::installed_profile(&folder) {
             match installer::validate_install(&self.root, &folder, &profile) {
                 Ok(()) => {
@@ -2616,7 +2639,7 @@ impl App {
             for name in &names {
                 if let Err(e)=external_mcp::validate(name,&next.external_mcp[name]){self.toast(e);return;}
             }
-            let prompt=format!("Autorizzare i server MCP nelle applicazioni collegate?\n{}\nI server possono accedere ai progetti con i permessi dell'utente. Chiudi anche gli agenti esterni al launcher.",names.join(", "));
+            let prompt=format!("Authorize the MCP servers in connected apps?\n{}\nThese servers can access projects with your user permissions. Close any agents running outside the launcher too.",names.join(", "));
             if unsafe{MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Enable MCP").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
         }
         for name in names {if let Some(spec)=next.external_mcp.get_mut(&name){spec.enabled=!on;}}
@@ -2630,7 +2653,7 @@ impl App {
         if self.skill_busy() || self.ocr.task.is_some() || self.comfy_mcp_setup.is_some()
             || self.jobs.iter().any(|j|!j.finished) || !self.tabs.is_empty()
             || self.cloud_agent_sessions.iter().any(Option::is_some) {
-            self.toast("Chiudi le applicazioni e attendi la fine delle operazioni prima di disinstallare.");return;
+            self.toast("Close the applications and wait for active operations to finish before uninstalling.");return;
         }
         let mut next=self.config.clone();
         let mut paths=Vec::<PathBuf>::new();
@@ -2678,8 +2701,8 @@ impl App {
                 catalog_view::PACKS[p].name.to_owned()
             }
         };
-        let prompt=if external {format!("Disinstallare {label} dal launcher? Verrà rimosso il collegamento; programmi esterni e progetti non verranno cancellati.")}
-            else {format!("Disinstallare {label}? Verranno rimossi i file installati della risorsa. Impostazioni personali, progetti e output vengono conservati. I modelli di altre schede non vengono rimossi.")};
+        let prompt=if external {format!("Remove {label} from the launcher? This removes the integration and preserves external programs and projects.")}
+            else {format!("Uninstall {label}? This removes the installed files and preserves personal settings, projects, outputs, and models from other cards.")};
         if unsafe{MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Uninstall").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
         paths.sort();paths.dedup();
         let mut existing=Vec::new();
@@ -2693,12 +2716,12 @@ impl App {
             let dest=stage.join(i.to_string());
             match fs::rename(&path,&dest){Ok(())=>moved.push((path,dest)),Err(e)=>{error=Some(e.to_string());break;}}
         }
-        if error.is_none() && !self.save(next,false){error=Some("Salvataggio non riuscito".into());}
+        if error.is_none() && !self.save(next,false){error=Some("Could not save".into());}
         if let Some(e)=error{
             let mut restored=true;
             for (src,dst) in moved.into_iter().rev(){if fs::rename(dst,src).is_err(){restored=false;}}
             if restored {let _=fs::remove_dir(&stage);}
-            self.toast(if restored{format!("Disinstallazione annullata: {e}")}else{format!("Ripristino incompleto: {}",stage.display())});return;
+            self.toast(if restored{format!("Uninstall cancelled: {e}")}else{format!("Restore incomplete: {}",stage.display())});return;
         }
         // Keep managed skill copies in a recoverable backup: users may have added notes.
         if !skill_paths.is_empty(){
@@ -2709,25 +2732,25 @@ impl App {
                     if !skill_paths.contains(src){continue;}
                     let relative=src.strip_prefix(&self.root).map_err(|e|e.to_string())?;
                     let target=backup.join(relative);
-                    storage::managed_dir(&self.root,target.parent().ok_or("Percorso backup non valido")?).map_err(|e|e.to_string())?;
+                    storage::managed_dir(&self.root,target.parent().ok_or("Invalid backup path")?).map_err(|e|e.to_string())?;
                     fs::rename(dst,&target).map_err(|e|e.to_string())?;
                 }
                 Ok(())
             })();
             if let Err(e)=result{
-                self.log(format!("Backup skill incompleto: {e}; file conservati in {} e {}",stage.display(),backup.display()));
-                self.toast(format!("Disinstallato; backup parziale conservato in {}",stage.display()));return;
+                self.log(format!("Skills backup incomplete: {e}. Files kept in {} and {}.",stage.display(),backup.display()));
+                self.toast(format!("Uninstalled. Partial backup kept in {}.",stage.display()));return;
             }
         }
         let log=self.root.join("Logs/launcher.log");
-        std::thread::spawn(move||{if let Err(e)=installer::clean_detached(&stage){if let Ok(mut f)=OpenOptions::new().append(true).create(true).open(log){let _=writeln!(f,"Pulizia disinstallazione incompleta in {}: {e}",stage.display());}}});
+        std::thread::spawn(move||{if let Err(e)=installer::clean_detached(&stage){if let Ok(mut f)=OpenOptions::new().append(true).create(true).open(log){let _=writeln!(f,"Uninstall cleanup incomplete in {}: {e}",stage.display());}}});
         self.refresh_models();
-        self.log(format!("{label}: disinstallato dal catalogo"));
-        self.toast(format!("{label} disinstallato. Dati personali conservati."));
+        self.log(format!("{label}: uninstalled from the catalog"));
+        self.toast(format!("{label} uninstalled. Personal data was kept."));
     }
 
     fn uninstall(&mut self, index: usize) {
-        if self.skill_busy() {self.toast("Agent operation in progress.");return;}
+        if self.skill_busy() {self.toast("An agent operation is in progress.");return;}
         if !self.writable() {
             return;
         }
@@ -2738,7 +2761,7 @@ impl App {
             return;
         }
         if id == job_queue::LLAMA_RUNTIME && (skills::AGENTS.iter().any(|agent| self.runtime_pending(agent)) || self.runtime_pending("llm-wiki") || self.runtime_pending("bolt-diy") || self.runtime_pending("n8n")) {
-            self.toast("Attendi la fine delle installazioni degli agenti prima di disinstallare llama.cpp.");
+            self.toast("Wait for the agent installations to finish before uninstalling llama.cpp.");
             return;
         }
         if self.tabs.iter().any(|tab| tab.id == id || (matches!(id.as_str(), "browser-use" | "rea" | "llm-wiki") && skills::is_shared_client(&tab.id)))
@@ -2750,14 +2773,14 @@ impl App {
                 .iter()
                 .any(|job| job.install == Some(index) && !job.finished)
         {
-            self.toast("Chiudi l’applicazione e attendi la fine dell’installazione.");
+            self.toast("Close the application and wait for the installation to finish.");
             return;
         }
         let confirm = unsafe {
             MessageBoxW(
                 self.hwnd,
                 wide(format!(
-                    "Disinstallare tutte le versioni di {label}? Impostazioni, modelli, cache e log vengono conservati."
+                    "Uninstall all versions of {label}? Settings, models, caches, and logs will be kept."
                 )).as_ptr(),
                 wide("Uninstall").as_ptr(),
                 MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
@@ -2786,15 +2809,15 @@ impl App {
         match detached_result {
             Ok(detached) => {
                 let log = self.root.join("Logs/launcher.log");
-                self.toast(format!("{label} disinstallato. Dati personali conservati."));
-                self.log(format!("{label}: versioni disinstallate"));
+                self.toast(format!("{label} uninstalled. Personal data was kept."));
+                self.log(format!("{label}: installed versions removed"));
                 std::thread::spawn(move || {
                     if let Err(error) = installer::clean_detached(&detached)
                         && let Ok(mut file) = OpenOptions::new().append(true).create(true).open(log)
                     {
                         let _ = writeln!(
                             file,
-                            "{}: pulizia incompleta in {}: {error}",
+                            "{}: cleanup incomplete in {}: {error}",
                             label,
                             detached.display()
                         );
@@ -2804,10 +2827,10 @@ impl App {
             Err(error) => {
                 let restored = self.save(previous, false);
                 let message = if restored {
-                    format!("Disinstallazione non riuscita: {error}")
+                    format!("Could not uninstall: {error}")
                 } else {
                     format!(
-                        "Disinstallazione non riuscita: {error}. Riattiva la versione dalla scheda."
+                        "Uninstall failed: {error}. Reactivate the version from its card."
                     )
                 };
                 self.log(&message);
@@ -2826,12 +2849,12 @@ impl App {
         }
         let profile = self.root.join("WebView2").join(ID);
         if let Err(error) = storage::managed_dir(&self.root, &profile) {
-            self.toast(format!("Impossibile aprire l’immagine: {error}"));
+            self.toast(format!("Could not open the image: {error}"));
             return;
         }
         let image = STANDARD.encode(include_bytes!("../../../assets/PeartoLauncher.webp"));
         let html = format!(concat!(
-            "<!doctype html><html lang='it'><head><meta charset='utf-8'>",
+            "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
             "<meta name='viewport' content='width=device-width, initial-scale=1'>",
             "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">",
             "<title>PeartoLauncher</title><style>",
@@ -2855,7 +2878,7 @@ impl App {
             process: None,
             terminal: false,
             embedded_terminal: false,
-            status: "Apertura della scheda web…".into(),
+            status: "Opening web tab…".into(),
             last_cpu: None,
             cpu_load: None,
             ram: None,
@@ -2899,11 +2922,11 @@ impl App {
             Action::McpN8nToken => {
                 if !self.mcp_edit_allowed() { return; }
                 let Some(token) = clipboard_unicode(self.hwnd) else {
-                    self.toast("Copia il token MCP di n8n negli appunti e riprova.");
+                    self.toast("Copy the n8n MCP token to the clipboard and try again.");
                     return;
                 };
                 match additional_mcp::save_n8n_token(&self.root, &token) {
-                    Ok(()) => self.toast("Token n8n collegato. Puoi attivare MCP dal Catalogo."),
+                    Ok(()) => self.toast("n8n token connected. You can turn on MCP from the catalog."),
                     Err(error) => self.toast(error),
                 }
             }
@@ -2927,7 +2950,7 @@ impl App {
                         Ok(task) => {
                             self.ocr.task = Some(task);
                             self.ocr.result = None;
-                            self.ocr.status = "Preparazione del documento…".into();
+                            self.ocr.status = "Preparing the document…".into();
                             self.show_log(ocr::LOG);
                         }
                         Err(error) => self.ocr.status = error.to_string(),
@@ -2951,7 +2974,7 @@ impl App {
                     next.ocr_no_dspark = i == 1;
                 }
                 if self.save(next, false) && self.tabs.iter().any(|tab| tab.id == ocr::ID) {
-                    self.toast("Riapri MiniCPM-OCR per applicare la selezione.");
+                    self.toast("Reopen MiniCPM-OCR to apply your selection.");
                 }
             }
             Action::SetupArtcraft(index) => self.open_detail(index),
@@ -3007,7 +3030,7 @@ impl App {
                 };
                 if let Some(url) = url {
                     if !open_shell(self.hwnd, url.as_str()) {
-                        self.toast("Cannot open source.");
+                        self.toast("Could not open the source page.");
                     }
                 }
             }
@@ -3018,7 +3041,7 @@ impl App {
             Action::CatalogUninstall(item) => self.catalog_uninstall(item),
             Action::CatalogMcp(i) => self.catalog_mcp(i),
             Action::LlmContext(pack, context) => {
-                if self.router_in_use() { self.toast("Chiudi gli agenti prima di modificare il contesto."); }
+                if self.router_in_use() { self.toast("Close the agents before changing the context window."); }
                 else if pack < 3 && catalog_view::LLM_CONTEXTS.contains(&context) {
                     let mut next = self.config.clone(); next.llm_contexts[pack] = context; self.save(next,false);
                 }
@@ -3039,31 +3062,31 @@ impl App {
             }
             Action::OpenFolder(path) | Action::OpenFile(path) => {
                 if !path.exists() || !open_shell(self.hwnd, path.as_os_str()) {
-                    self.toast("Path unavailable.");
+                    self.toast("The path is unavailable.");
                 }
             }
             Action::SkillUpdate(skill) => self.queue_skill(skill),
             Action::SkillToggle(skill, enable) => {
                 if !self.writable() || self.skill_busy() { return; }
                 if self.shared_configuration_in_use() {
-                    self.toast("Chiudi gli agenti aperti prima di modificare le skill.");
+                    self.toast("Close any open agents before changing skills.");
                     return;
                 }
                 let root = self.root.clone();
                 let (tx, rx) = std::sync::mpsc::channel();
                 std::thread::spawn(move || {
                     let result = (if enable { skills::enable(&root, skill) } else { skills::disable(&root, skill) }).map(|_| {
-                        format!("{}: {} per le applicazioni compatibili.", skill.name,
-                            if enable { "attivata" } else { "disattivata" })
+                        format!("{}: {} for compatible apps.", skill.name,
+                            if enable { "enabled" } else { "disabled" })
                     });
                     let _ = tx.send(result);
                 });
                 self.skill_rx = Some(rx);
-                self.toast(format!("{}: operazione in corso…", skill.name));
+                self.toast(format!("{}: operation in progress…", skill.name));
             }
             Action::McpDocs(kind) => {
                 let url=match kind{0=>external_mcp::BLENDER_SOURCE,1=>external_mcp::UNREAL_SOURCE,_=>external_mcp::ARTCRAFT_SOURCE};
-                if !open_shell(self.hwnd,url){self.toast("Impossibile aprire la documentazione.");}
+                if !open_shell(self.hwnd,url){self.toast("Could not open the documentation.");}
             }
             Action::McpImport => {
                 if !self.mcp_edit_allowed(){return;}
@@ -3073,7 +3096,7 @@ impl App {
             }
             Action::McpAddUnreal => {
                 if !self.mcp_edit_allowed() { return; }
-                let prompt = "Sì: usa l’endpoint standard dell’Editor (127.0.0.1:8000).\nNo: importa il file .mcp.json generato dall’Editor, anche su una porta diversa.";
+                let prompt = "Yes: use the default editor endpoint (127.0.0.1:8000).\nNo: import the .mcp.json file generated by the editor. It can use a different port.";
                 let choice = unsafe {
                     MessageBoxW(self.hwnd, wide(prompt).as_ptr(), wide("Unreal MCP endpoint").as_ptr(),
                         MB_YESNOCANCEL | MB_DEFBUTTON3 | MB_ICONQUESTION)
@@ -3101,7 +3124,7 @@ impl App {
                 if !self.mcp_edit_allowed(){return;}
                 let Some(folder)=blender_folder_picker(self.hwnd) else{return;};
                 let exe=match external_mcp::blender_in(&folder){Ok(exe)=>exe,Err(e)=>{self.toast(e);return;}};
-                let prompt=format!("Configurare Blender MCP ufficiale?\n{}\nChiudi tutte le istanze di Blender prima di continuare. Verranno scaricati il server e le dipendenze e installata l'estensione nelle preferenze utente di Blender. Per la connessione locale è necessario autorizzare l'accesso online nelle preferenze Blender. Nessun progetto verrà aperto o modificato.",exe.display());
+                let prompt=format!("Set up the official Blender MCP server?\n{}\nClose all Blender windows before continuing. PeartoLauncher will download the server and its dependencies and install the extension in your Blender user preferences. Allow Online Access in Blender preferences for the local connection. Projects will be left alone.",exe.display());
                 if unsafe{MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Install Blender MCP").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                 let root=self.root.clone();
                 let Some(entry)=self.entries.iter().find(|e|e.id=="blender-mcp").cloned() else{return;};
@@ -3109,7 +3132,7 @@ impl App {
                 self.blender_setup=Some(rx);
                 self.show_log("blender-mcp-install.log");
                 std::thread::spawn(move||{let _=tx.send(installer::setup_blender(&root,&entry,&exe).map_err(|e|e.to_string()));});
-                self.toast("Installazione Blender MCP in corso. Dettagli nel Log.");
+                self.toast("Installing Blender MCP. See Logs for details.");
             }
             Action::McpBlenderUv => {
                 if !self.mcp_edit_allowed(){return;}
@@ -3121,7 +3144,7 @@ impl App {
                 if !self.mcp_edit_allowed(){return;}
                 let mut rows=external_mcp::detect_artcraft();
                 rows.retain(|name,_|!self.config.external_mcp.contains_key(name));
-                if rows.is_empty(){self.toast("Nessuna nuova CLI rilevata. Usa Scegli CLI.");}else{self.register_external_mcp(rows);}
+                if rows.is_empty(){self.toast("No new CLI found. Click Choose CLI to locate one.");}else{self.register_external_mcp(rows);}
             }
             Action::McpToggle(name) => {
                 if !self.mcp_edit_allowed(){return;}
@@ -3130,7 +3153,7 @@ impl App {
                 if !spec.enabled{
                     if let Err(e)=external_mcp::validate(&name,spec){self.toast(e);return;}
                     let detail=if spec.url.is_empty(){format!("{}\n{:?}",spec.command,spec.args)}else{spec.url.clone()};
-                    let prompt=format!("Autorizzare {name} nelle applicazioni collegate?\n{detail}\nIl server potrà accedere a dati e modificare i progetti con i permessi dell'utente. Usa solo server fidati. Chiudi anche gli agenti esterni al launcher.");
+                    let prompt=format!("Authorize {name} in connected apps?\n{detail}\nThe server can access data and change projects with your user permissions. Use only servers you trust. Close any agents running outside the launcher too.");
                     if unsafe{MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Enable MCP").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                 }
                 spec.enabled=!spec.enabled;
@@ -3138,12 +3161,12 @@ impl App {
             }
             Action::McpRemove(name) => {
                 if !self.mcp_edit_allowed(){return;}
-                if unsafe{MessageBoxW(self.hwnd,wide("Remove this MCP connection? Applications and CLIs will not be uninstalled.").as_ptr(),wide("MCP Manager").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
+                if unsafe{MessageBoxW(self.hwnd,wide("Remove the MCP integration? Installed apps and command-line tools will be kept.").as_ptr(),wide("MCP Manager").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                 let mut next=self.config.clone();next.external_mcp.remove(&name);
-                if self.save(next,false){self.toast("Connection removed.");}
+                if self.save(next,false){self.toast("Integration removed.");}
             }
             Action::McpCheck(name) => {
-                if self.check.is_some(){self.toast("Check already in progress.");return;}
+                if self.check.is_some(){self.toast("A check is already in progress.");return;}
                 let payload=if let Some(key)=name.strip_prefix("ext-"){
                     let Some(spec)=self.config.external_mcp.get(key) else{return;};
                     external_mcp::validate(key,spec).map(|_|external_mcp::payload(spec))
@@ -3152,7 +3175,7 @@ impl App {
                     Err(e)=>self.toast(e),
                     Ok(server)=>{
                         if server.get("command").is_some(){
-                            let prompt=format!("Avviare questo server MCP per verificare initialize e tools/list?\n{}\n{}",server["command"].as_str().unwrap_or(""),server["args"]);
+                            let prompt=format!("Start this MCP server to check initialize and tools/list?\n{}\n{}",server["command"].as_str().unwrap_or(""),server["args"]);
                             if unsafe{MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Check MCP").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                         }
                         self.check=Some(external_mcp::check(name,server));self.toast("Checking MCP…");
@@ -3162,10 +3185,10 @@ impl App {
             Action::LinkAgent(kind) => {
                 if !self.writable() || self.skill_busy() { return; }
                 if kind == 5 && self.comfy_mcp_setup.as_ref().is_some_and(|task| task.enable) {
-                    self.toast("Preparazione del collegamento ComfyUI MCP in corso.");
+                    self.toast("Preparing the ComfyUI MCP integration.");
                     return;
                 }
-                if self.shared_configuration_in_use() { self.toast("Chiudi gli agenti aperti prima di cambiare i collegamenti."); return; }
+                if self.shared_configuration_in_use() { self.toast("Close any open agents before changing integrations."); return; }
                 let mut next=self.config.clone();
                 next.agent_links_configured = true;
                 let enabled = match kind {
@@ -3175,6 +3198,7 @@ impl App {
                     4 => { next.link_n8n=!next.link_n8n; next.link_n8n },
                     5 => { next.link_comfy=!next.link_comfy; next.link_comfy },
                     6 => { next.link_browser_use=!next.link_browser_use; next.link_browser_use },
+                    7 => { next.link_higgsfield=!next.link_higgsfield; next.link_higgsfield },
                     3 if next.link_local => { next.link_local=false; false },
                     _ => return,
                 };
@@ -3189,42 +3213,68 @@ impl App {
                         4=>additional_mcp::status(&self.root,&self.config,additional_mcp::N8N),
                         5=>additional_mcp::status(&self.root,&self.config,additional_mcp::COMFY),
                         6=>additional_mcp::status(&self.root,&self.config,additional_mcp::BROWSER),
+                        7=>higgsfield::payload(&self.root).map(|_| ()),
                         _=>return,
                     };
                     if let Err(error)=ready { self.toast(error); return; }
                 }
-                let prompt=if enabled { "Attivare il collegamento? Al prossimo avvio di un agente gestito verranno rigenerati i percorsi MCP. La configurazione Atomic esistente sarà salvata in un backup. Chiudi anche gli agenti aperti fuori dal launcher." }
-                    else { "Disattivare il collegamento gestito? Al prossimo avvio dell'agente verranno rimossi solo i riferimenti con ID riservati PeartoLauncher." };
-                if unsafe {MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Agent connections").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)} != IDYES {return;}
+                let prompt=if kind == 7 && enabled { "Turn on Higgsfield for connected apps? Generations use your Higgsfield subscription credits." }
+                    else if enabled { "Turn on the integration? MCP paths will be regenerated the next time you launch a managed agent. The current Atomic configuration will be backed up. Close any agents running outside the launcher too." }
+                    else { "Turn off the managed integration? The next time the agent starts, it will remove only entries with PeartoLauncher IDs." };
+                if unsafe {MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Agent integrations").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)} != IDYES {return;}
                 if prepare_comfy {
                     self.start_comfy_mcp_setup(true);
                     return;
                 }
-                if self.save(next,false) { self.toast("Collegamento MCP aggiornato."); }
+                if self.save(next,false) { self.toast("MCP integration updated."); }
+            }
+            Action::HiggsfieldConnect => {
+                if !self.writable() || !self.config_valid { return; }
+                if let Some((_, cancel)) = &self.higgsfield_login {
+                    cancel.store(true, Ordering::Release);
+                    return;
+                }
+                let root = self.root.clone();
+                let cancel = Arc::new(AtomicBool::new(false));
+                let pending = cancel.clone();
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || { let _ = tx.send(higgsfield::oauth::login(&root, &pending)); });
+                self.higgsfield_login = Some((rx, cancel));
+                self.toast("Finish signing in to Higgsfield in your browser.");
+            }
+            Action::HiggsfieldDisconnect => {
+                if !self.writable() || self.higgsfield_login.is_some() { return; }
+                let mut next = self.config.clone();
+                next.link_higgsfield = false;
+                if !self.save(next, false) { return; }
+                match higgsfield::oauth::disconnect(&self.root) {
+                    Ok(()) => self.toast("Higgsfield disconnected from PeartoLauncher."),
+                    Err(error) => self.toast(error),
+                }
             }
             Action::ToggleAtomicRouter => {
                 if !self.writable() || self.skill_busy() { return; }
-                if self.tabs.iter().any(|t| t.id=="atomic-agent") { self.toast("Chiudi Atomic Agent prima di cambiare il router."); return; }
+                if self.tabs.iter().any(|t| t.id=="atomic-agent") { self.toast("Close Atomic Agent before changing the router."); return; }
                 let mut next=self.config.clone(); next.atomic_router=!next.atomic_router; next.agent_links_configured=true;
                 if next.atomic_router && let Err(error)=atomic_router::prerequisites(&self.root,&self.config) { self.toast(error); return; }
-                let prompt=if next.atomic_router { "Attivare il router locale? Chiudi Atomic Agent anche fuori dal launcher. Al prossimo avvio gestito partirà llama.cpp; verrà preservato un backup della configurazione. Un endpoint personalizzato non sarà sovrascritto." } else { "Disattivare il router locale? Al prossimo avvio Atomic tornerà all'endpoint locale predefinito se usa il router gestito." };
+                let prompt=if next.atomic_router { "Turn on the local router? Close all Atomic Agent windows, including any opened outside the launcher. The next managed launch starts llama.cpp and backs up the configuration. Custom endpoints will be kept." } else { "Turn off the local router? If Atomic uses the managed router, it will return to its default local endpoint the next time it starts." };
                 if unsafe {MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("Atomic router").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)} != IDYES {return;}
-                if self.save(next,false) { self.toast("Preferenza router salvata. Si applica al prossimo avvio di Atomic."); }
+                if self.save(next,false) { self.toast("Router preference saved. It takes effect the next time Atomic starts."); }
             }
             Action::DshHybrid(kind) => {
                 if !self.writable() || self.skill_busy() || self.chatgpt_rx.is_some() { return; }
                 if self.tabs.iter().any(|t|t.id=="deepseek-harness") {
-                    self.toast("Chiudi DeepSeek Harness prima di cambiare Hybrid."); return;
+                    self.toast("Close DeepSeek Harness before changing Hybrid mode."); return;
                 }
                 let mut next=self.config.clone();
                 if kind==0 && next.dsh_hybrid {
                     next.dsh_hybrid=false;
-                    if self.save(next,false) { self.toast("Hybrid disattivato. Apri una nuova sessione DSH."); }
+                    if self.save(next,false) { self.toast("Hybrid mode turned off. Start a new DSH session."); }
                     return;
                 }
                 let Some(service)=&self.chatgpt else { self.toast("Connect ChatGPT in Account first."); return; };
                 let cloud:Vec<String>=service.connection().models.iter().map(|m|m.slug.clone()).collect();
-                if cloud.is_empty() { self.toast("No authorized ChatGPT models. Reconnect your account."); return; }
+                if cloud.is_empty() { self.toast("No ChatGPT models are authorized. Reconnect your account."); return; }
                 let local=match atomic_router::preset(&self.root,&self.config) { Ok((_,models))=>models, Err(e)=>{self.toast(e);return;} };
                 if let Err(error)=atomic_router::engine(&self.root,&self.config) { self.toast(error); return; }
                 if kind==0 {
@@ -3236,7 +3286,7 @@ impl App {
                             .or_else(||local.iter().find(|m|m.to_ascii_lowercase().starts_with("qwen")&&!m.ends_with("-Vision")))
                             .unwrap_or(&local[0]).clone();
                     }
-                    let prompt=format!("Enable DSH Hybrid?\nCloud orchestrator: {}\nLocal worker: {}\n\nOrchestrator prompts and tool results may be sent to OpenAI. The worker uses local GGUF. Start a new session after restarting.",next.dsh_hybrid_cloud,next.dsh_hybrid_worker);
+                    let prompt=format!("Turn on DSH Hybrid mode?\nCloud orchestrator: {}\nLocal worker: {}\n\nThe orchestrator may send prompts and tool results to OpenAI. The worker uses local GGUF. Start a new session after restarting.",next.dsh_hybrid_cloud,next.dsh_hybrid_worker);
                     if unsafe{MessageBoxW(self.hwnd,wide(&prompt).as_ptr(),wide("DSH Hybrid").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                     next.dsh_hybrid=true;
                 } else if next.dsh_hybrid && kind==1 {
@@ -3246,18 +3296,18 @@ impl App {
                     let Some(model) = self.choose_model(&local, &next.dsh_hybrid_worker) else { return; };
                     next.dsh_hybrid_worker = model;
                 } else {return;}
-                if self.save(next,false) { self.toast("Hybrid salvato. Apri DSH e crea una nuova sessione."); }
+                if self.save(next,false) { self.toast("Hybrid settings saved. Open DSH and start a new session."); }
             },
             Action::AtomicFusion(kind) => {
                 if !self.writable() || self.skill_busy() || self.chatgpt_rx.is_some() { return; }
                 if self.tabs.iter().any(|t|t.id=="atomic-agent") {
-                    self.toast("Chiudi Atomic Agent prima di cambiare Fusion."); return;
+                    self.toast("Close Atomic Agent before changing Fusion mode."); return;
                 }
                 let mut next=self.config.clone();
                 if kind==0 && next.atomic_fusion {
                     next.atomic_fusion=false;
                     next.atomic_fusion_configured=true;
-                    if self.save(next,false) { self.toast("Fusion disattivato. Riapri Atomic Agent."); }
+                    if self.save(next,false) { self.toast("Fusion turned off. Reopen Atomic Agent."); }
                     return;
                 }
                 if kind>=3 && kind<=5 && next.atomic_fusion {
@@ -3276,12 +3326,12 @@ impl App {
                         5 => next.atomic_fusion_output = value,
                         _ => return,
                     }
-                    if self.save(next,false) { self.toast("Limiti Fusion salvati. Riapri Atomic Agent."); }
+                    if self.save(next,false) { self.toast("Fusion limits saved. Reopen Atomic Agent."); }
                     return;
                 }
                 let Some(service)=&self.chatgpt else { self.toast("Connect ChatGPT in Account first."); return; };
                 let cloud:Vec<String>=service.connection().models.iter().map(|m|m.slug.clone()).collect();
-                if cloud.is_empty() { self.toast("No authorized ChatGPT models. Reconnect your account."); return; }
+                if cloud.is_empty() { self.toast("No ChatGPT models are authorized. Reconnect your account."); return; }
                 let local=match atomic_router::preset(&self.root,&self.config) { Ok((_,models))=>models, Err(e)=>{self.toast(e);return;} };
                 if let Err(error)=atomic_router::engine(&self.root,&self.config) { self.toast(error); return; }
                 if kind==0 {
@@ -3293,7 +3343,7 @@ impl App {
                             .or_else(||local.iter().find(|m|m.to_ascii_lowercase().starts_with("qwen")&&!m.ends_with("-Vision")))
                             .unwrap_or(&local[0]).clone();
                     }
-                    let prompt=format!("Enable Atomic Fusion?\nCloud orchestrator: {}\nLocal worker: {}\n\nOrchestrator prompts, relevant files and tool results may be sent to OpenAI. The worker uses local GGUF. Atomic handles review and delegation. Close external instances before reopening Atomic.",next.atomic_fusion_cloud,next.atomic_fusion_worker);
+                    let prompt=format!("Turn on Atomic Fusion?\nCloud orchestrator: {}\nLocal worker: {}\n\nThe orchestrator may send prompts, relevant files, and tool results to OpenAI. The worker uses local GGUF. Atomic handles review and delegation. Close any external Atomic windows before reopening it.",next.atomic_fusion_cloud,next.atomic_fusion_worker);
                     if unsafe{MessageBoxW(self.hwnd,wide(&prompt).as_ptr(),wide("Atomic Fusion").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                     next.atomic_fusion=true;
                     next.atomic_fusion_configured=true;
@@ -3304,13 +3354,13 @@ impl App {
                     let Some(model) = self.choose_model(&local, &next.atomic_fusion_worker) else { return; };
                     next.atomic_fusion_worker = model;
                 } else {return;}
-                if self.save(next,false) { self.toast("Fusion salvato. Riapri Atomic Agent."); }
+                if self.save(next,false) { self.toast("Fusion settings saved. Reopen Atomic Agent."); }
             },
             Action::ChatGptSettings => { self.page(3); },
             Action::CloudAgent(agent, operation) => self.start_cloud_agent(agent, operation),
             Action::ChatGptDefault => {
                 if !self.writable() || self.chatgpt_rx.is_some() { return; }
-                if self.native_shared_app_open() { self.toast("Chiudi DSH, Atomic e LLM Wiki per cambiare il modello predefinito."); return; }
+                if self.native_shared_app_open() { self.toast("Close DSH, Atomic, and LLM Wiki before changing the default model."); return; }
                 let Some(service)=&self.chatgpt else { return; };
                 let models=service.connection().models.clone();
                 let current=self.config.chatgpt_default.clone();
@@ -3336,29 +3386,31 @@ impl App {
                 }
                 if self.save(next,false) { self.toast("Default model saved."); }
             },
-            Action::ChatGptUsage => { if !open_shell(self.hwnd,"https://chatgpt.com/settings/usage") {self.toast("Apri ChatGPT → Impostazioni → Utilizzo");} },
+            Action::AccountUsage(url) => {
+                if !open_shell(self.hwnd, url) { self.toast("Could not open the usage page."); }
+            }
             Action::ChatGptLogin => {
-                if self.chatgpt_rx.is_some(){if let Some(c)=&self.chatgpt_cancel{c.store(true,Ordering::Release);}self.toast("Annullamento accesso in corso…");return;}
+                if self.chatgpt_rx.is_some(){if let Some(c)=&self.chatgpt_cancel{c.store(true,Ordering::Release);}self.toast("Cancelling sign-in…");return;}
                 if !self.writable() || self.skill_busy(){return;}
-                if self.native_shared_app_open(){self.toast("Chiudi DSH, Atomic e LLM Wiki prima dell'accesso.");return;}
-                let prompt="Sign in with ChatGPT to use your plan in managed applications? When you select a cloud model, prompts, files and tool results may be sent to OpenAI. GGUF models remain local. Limits and eligibility depend on your account.";
+                if self.native_shared_app_open(){self.toast("Close DSH, Atomic, and LLM Wiki before signing in.");return;}
+                let prompt="Connect ChatGPT to use your plan in managed apps? Cloud models may send prompts, files, and tool results to OpenAI. GGUF models run locally. Limits and eligibility depend on your account.";
                 if unsafe{MessageBoxW(self.hwnd,wide(prompt).as_ptr(),wide("ChatGPT account").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                 let next=self.config.clone();
                 if !self.save(next,false){return;}
                 let previous=self.chatgpt.take();
-                let cancel=Arc::new(AtomicBool::new(false));self.chatgpt_rx=Some(chatgpt::Service::login(self.root.clone(),cancel.clone(),previous));self.chatgpt_cancel=Some(cancel);self.toast("Complete authorization in your browser.");
+                let cancel=Arc::new(AtomicBool::new(false));self.chatgpt_rx=Some(chatgpt::Service::login(self.root.clone(),cancel.clone(),previous));self.chatgpt_cancel=Some(cancel);self.toast("Finish authorizing in your browser.");
             },
             Action::ChatGptLogout => {
                 if self.chatgpt.is_none() || !self.writable() || self.chatgpt_rx.is_some() || self.skill_busy(){return;}
-                if self.native_shared_app_open(){self.toast("Chiudi DSH, Atomic e LLM Wiki prima della disconnessione.");return;}
-                if unsafe{MessageBoxW(self.hwnd,wide("Disconnect the launcher ChatGPT account?").as_ptr(),wide("ChatGPT account").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
+                if self.native_shared_app_open(){self.toast("Close DSH, Atomic, and LLM Wiki before disconnecting.");return;}
+                if unsafe{MessageBoxW(self.hwnd,wide("Disconnect ChatGPT from the launcher?").as_ptr(),wide("ChatGPT account").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)}!=IDYES{return;}
                 self.skill_rx=Some(chatgpt::Service::logout(self.root.clone(),self.chatgpt.take()));
                 self.sync_live_bridges();
                 self.toast("Disconnecting ChatGPT…");
             },
             Action::CheckUpdates => {
-                if self.check.is_some() { self.toast("Check already in progress."); return; }
-                self.check=Some(updates::check()); self.toast("Controllo release ufficiali in corso…");
+                if self.check.is_some() { self.toast("A check is already in progress."); return; }
+                self.check=Some(updates::check()); self.toast("Checking official releases…");
             }
             Action::SaveProfile => {
                 let Some(View::Edit(entry, external)) = &self.view else {
@@ -3376,7 +3428,7 @@ impl App {
                     health: self.field(5).trim().into(),
                     terminal: matches!(
                         mode.as_str(),
-                        "testo" | "conpty" | "sì" | "si" | "yes" | "1"
+                        "text" | "testo" | "conpty" | "sì" | "si" | "yes" | "1"
                     ),
                     conpty: mode == "conpty",
                     managed: entry.is_some_and(|i| {
@@ -3389,21 +3441,21 @@ impl App {
                 if profile.name.is_empty()
                     || (profile.program.is_empty() && profile.endpoint.is_empty())
                 {
-                    self.toast("Indica un nome e un programma o indirizzo web.");
+                    self.toast("Enter a name and a program or web address.");
                     return;
                 }
                 if !profile.program.is_empty()
                     && !workspace::resolve(&self.root, &profile.program).is_file()
                 {
-                    self.toast("Il programma selezionato non esiste.");
+                    self.toast("The selected program does not exist.");
                     return;
                 }
                 if !profile.endpoint.is_empty() && web_url(&profile.endpoint).is_none() {
-                    self.toast("L’indirizzo web deve iniziare con http:// o https://.");
+                    self.toast("The web address must start with http:// or https://.");
                     return;
                 }
                 if profile.terminal && profile.program.is_empty() {
-                    self.toast("Per il terminale serve un programma.");
+                    self.toast("Select a program to use the terminal.");
                     return;
                 }
                 let mut next = self.config.clone();
@@ -3424,7 +3476,7 @@ impl App {
                         self.page(3);
                         self.start_tab(None, Some(id));
                     }
-                    self.toast("Profilo salvato.");
+                    self.toast("Profile saved.");
                 }
             }
             Action::BrowseProgram => {
@@ -3454,10 +3506,10 @@ impl App {
                 let dest = self
                     .root
                     .join("Backups")
-                    .join(format!("impostazioni-{stamp}.json"));
+                    .join(format!("settings-{stamp}.json"));
                 match storage::write_config(&dest, &self.config) {
-                    Ok(()) => self.toast("Backup di impostazioni e profili creato."),
-                    Err(e) => self.toast(format!("Backup non riuscito: {e}")),
+                    Ok(()) => self.toast("Settings and profiles backed up."),
+                    Err(e) => self.toast(format!("Backup failed: {e}")),
                 }
             }
             Action::Restore => {
@@ -3467,7 +3519,7 @@ impl App {
                             self.reset_fields();
                             self.view = Some(View::Restore(path, config));
                         }
-                        Err(e) => self.toast(format!("Backup non valido: {e}")),
+                        Err(e) => self.toast(format!("Invalid backup: {e}")),
                     }
                 }
             }
@@ -3475,7 +3527,7 @@ impl App {
                 if let Some(View::Restore(_, config)) = &self.view {
                     if self.save(config.clone(), true) {
                         self.page(3);
-                        self.toast("Backup ripristinato.");
+                        self.toast("Backup restored.");
                     }
                 }
             }
@@ -3489,7 +3541,7 @@ impl App {
                         if !self.runtime_ready(catalog_view::COMFY_RUNTIME) {
                             self.queue_workflow(i);
                             if self.runtime_pending(catalog_view::COMFY_RUNTIME) {
-                                self.toast("ComfyUI in coda. Apri il workflow al termine dell'installazione.");
+                                self.toast("ComfyUI is queued. Open the workflow after the installation finishes.");
                             }
                         } else {
                             self.start_tab_configured(Some(index), None, None, Some(i));
@@ -3504,7 +3556,7 @@ impl App {
                     return;
                 }
                 if self.preparing.is_some() {
-                    self.toast("Preparazione già in corso.");
+                    self.toast("Preparation is already in progress.");
                     return;
                 }
                 let e = &self.entries[i];
@@ -3515,10 +3567,10 @@ impl App {
                 let (sender, receiver) = std::sync::mpsc::channel();
                 std::thread::spawn(move || {
                     let result = storage::prepare(&root, &id, &path).map_err(|e| e.to_string());
-                    let _ = sender.send((i, path, result));
+                    let _ = sender.send((path, result));
                 });
-                self.preparing = Some(receiver);
-                self.toast("Preparazione del pacchetto in corso…");
+                self.preparing = Some((i, receiver));
+                self.toast("Preparing the package…");
             }
             Action::ChooseVersion(i, p) => self.use_version(i, p),
             Action::Cancel(i) => {
@@ -3536,7 +3588,7 @@ impl App {
             Action::Retry(i) => {
                 if !self.writable() || !self.jobs[i].finished || !visible_download_jobs(&self.jobs).contains(&i) { return; }
                 if self.jobs[i].skill.is_some() && (self.skill_rx.is_some() || self.shared_configuration_in_use()) {
-                    self.toast("Chiudi gli agenti prima di aggiornare le skill."); return;
+                    self.toast("Close the agents before updating skills."); return;
                 }
                 let agent_runtime = self.jobs[i].install.and_then(|index| job_queue::agent_runtime(&self.entries[index].id));
                 if let Some(index) = self.jobs[i].install {
@@ -3551,7 +3603,7 @@ impl App {
                         .enumerate()
                         .any(|(n, other)| n != i && !other.finished && &other.request.path == path)
                 {
-                    self.toast("Esiste già un trasferimento per questo file.");
+                    self.toast("A transfer for this file is already in progress.");
                     return;
                 }
                 let job = &mut self.jobs[i];
@@ -3571,8 +3623,8 @@ impl App {
                 }
                 if let Some(path) = file_picker(self.hwnd, "Archivio ZIP\0*.zip\0\0") {
                     match storage::import_workflows(&self.root, &path) {
-                        Ok(n) => self.toast(format!("{n} workflow importati.")),
-                        Err(e) => self.toast(format!("Importazione non riuscita: {e}")),
+                        Ok(n) => self.toast(format!("Imported {n} workflows.")),
+                        Err(e) => self.toast(format!("Import failed: {e}")),
                     }
                 }
             }
@@ -3581,14 +3633,14 @@ impl App {
                 if let Some(i) = self.selected {
                     if let Some(process) = self.tabs[i].process.as_mut() {
                         if !process.input(format!("{line}\r")) {
-                            self.toast("Il processo non accetta input.");
+                            self.toast("The process is not accepting input.");
                         } else {
                             unsafe {
                                 set_text(self.fields[0], "");
                             }
                         }
                     } else {
-                        self.toast("Il terminale non è attivo.");
+                        self.toast("The terminal is inactive.");
                     }
                 }
             }
@@ -3597,16 +3649,16 @@ impl App {
                 if let Some(db) = file_picker(self.hwnd, "Database legacy\0*.sqlite3;*.db\0\0") {
                     match legacy::preview(&db) {
                         Ok(preview) if preview.imported == 0 => {
-                            self.toast(format!("Nessun profilo importabile. Saltati: {}, esclusi: {}.", preview.skipped, preview.excluded));
+                            self.toast(format!("No profiles to import. Skipped: {}. Excluded: {}.", preview.skipped, preview.excluded));
                         }
                         Ok(preview) => {
                             let (next, count) = legacy::merge(&self.config, &preview);
                             if count == 0 {
-                                self.toast("I profili legacy validi sono già presenti: nessun duplicato creato.");
+                                self.toast("All valid legacy profiles already exist. No duplicates were created.");
                                 return;
                             }
                             let prompt = format!(
-                                "Importare {count} nuovi profili dal database legacy?\n\n{} già presenti; {} saltati; {} esclusi (RAG Studio e NexusBrain Chat).\n\nLa sorgente rimane intatta. Non vengono copiate credenziali o installazioni: controlla i percorsi prima di avviare i profili.",
+                                "Import {count} new profiles from the legacy database?\n\n{} already present, {} skipped, {} excluded (RAG Studio and NexusBrain Chat).\n\nThis preserves the source and imports profiles only. Check the paths before opening the apps.",
                                 preview.imported - count, preview.skipped, preview.excluded
                             );
                             let confirm = unsafe { MessageBoxW(
@@ -3615,12 +3667,12 @@ impl App {
                             ) };
                             if confirm == IDYES {
                                 if self.save(next, false) {
-                                    self.toast(format!("Importati {count} profili esterni. Verifica programmi e percorsi."));
-                                    self.log(format!("Importazione profili legacy: {count} profili; {} saltati; {} esclusi", preview.skipped, preview.excluded));
+                                    self.toast(format!("Imported {count} external profiles. Check the programs and paths."));
+                                    self.log(format!("Legacy profile import: {count} profiles imported, {} skipped, {} excluded", preview.skipped, preview.excluded));
                                 }
                             }
                         }
-                        Err(error) => self.toast(format!("Importazione profili legacy non riuscita: {error}")),
+                        Err(error) => self.toast(format!("Could not import legacy profiles: {error}")),
                     }
                 }
             }
@@ -4071,7 +4123,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                         return 0;
                     }
                     Some(CloseRequest::ConfirmInterrupt) => {
-                        let prompt = "Operations are running or queued. Closing PeartoLauncher will interrupt them. Exit?";
+                        let prompt = "Some operations are active or queued. Exiting PeartoLauncher will interrupt them. Exit now?";
                         if MessageBoxW(hwnd, wide(prompt).as_ptr(), wide(TITLE).as_ptr(),
                             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES
                         {
@@ -4081,7 +4133,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                             let wait = app.operation_blocks_exit();
                             if wait {
                                 app.close_after_operation = true;
-                                app.toast("PeartoLauncher si chiuderà al termine dell’operazione.");
+                                app.toast("PeartoLauncher will close when the operation finishes.");
                             }
                             wait
                         }).unwrap_or(true) {
@@ -4090,12 +4142,12 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                         }
                     }
                     Some(CloseRequest::ConfirmAfterOperation) => {
-                        let prompt = "A setup or installation must finish before exit. Close PeartoLauncher when it finishes? Other downloads and installations still running will be interrupted.";
+                        let prompt = "A setup or installation must finish before exiting. Close PeartoLauncher when it finishes? This will interrupt any other active downloads or installations.";
                         let yes = MessageBoxW(hwnd, wide(prompt).as_ptr(), wide(TITLE).as_ptr(),
                             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES;
                         use_app(|app| {
                             app.close_after_operation = yes;
-                            if yes { app.toast("PeartoLauncher si chiuderà al termine dell’operazione."); }
+                            if yes { app.toast("PeartoLauncher will close when the operation finishes."); }
                         });
                         update(hwnd, true);
                         return 0;
@@ -4124,6 +4176,10 @@ fn main() {
         if mode == "--additional-mcp" {
             let success = args.next().and_then(|id| id.into_string().ok()).zip(args.next())
                 .is_some_and(|(id, path)| additional_mcp::run(Path::new(&path), &id).is_ok());
+            std::process::exit(if success { 0 } else { 1 });
+        }
+        if mode == "--higgsfield-mcp" {
+            let success = args.next().is_some_and(|path| higgsfield::run(Path::new(&path)).is_ok());
             std::process::exit(if success { 0 } else { 1 });
         }
         if mode == "--shared-mcp-stdio" {

@@ -1,5 +1,5 @@
-//! Importazione non distruttiva dei profili legacy salvati in SQLite.
-//! La vecchia base rimane sempre in sola lettura. Non importa chat, RAG o segreti.
+//! Non-destructive import of legacy profiles stored in SQLite.
+//! Opens the old database read-only and imports only profiles.
 use peartolauncher::{Config, Profile, web_url};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
@@ -41,8 +41,8 @@ fn win_quote(s: &str) -> String {
     result
 }
 
-/// Blocca argomenti che potrebbero contenere credenziali: se presenti, il
-/// profilo va ricreato manualmente invece di copiarli nel settings.json.
+/// Rejects arguments that may contain credentials. Recreate affected
+/// profiles manually to keep secrets out of settings.json.
 fn contains_secret(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     ["--api-key", "--token", "--password", "--secret", "--auth", "bearer ",
@@ -76,8 +76,8 @@ fn convert(raw: &Value) -> Option<Profile> {
         return None;
     }
     let args = args.iter().filter_map(Value::as_str).map(win_quote).collect::<Vec<_>>().join(" ");
-    // Non copiare env, env_refs, credenziali, token o installazioni dal vecchio workspace.
-    // Una app GUI non viene trasformata implicitamente in terminale solo perche' e' un .exe.
+    // Import only the profile fields below from the legacy workspace.
+    // Keep GUI executables in GUI mode.
     let terminal = endpoint.is_empty() && get("kind") == "dsh";
     Some(Profile {
         name: name.into(), program: program.into(), args, cwd: get("cwd").into(),
@@ -87,7 +87,7 @@ fn convert(raw: &Value) -> Option<Profile> {
 }
 
 pub fn preview(database: &Path) -> Result<Preview> {
-    // SQLITE_OPEN_READ_ONLY garantisce che il DB di origine non sia alterato.
+    // SQLITE_OPEN_READ_ONLY protects the source database from writes.
     let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut statement = connection.prepare("SELECT id, data FROM suite_profiles ORDER BY id")?;
     let mut rows = statement.query([])?;
@@ -101,21 +101,21 @@ pub fn preview(database: &Path) -> Result<Preview> {
             result.profiles.push((id, profile));
         } else { result.skipped += 1; }
         if result.profiles.len() > 2_000 {
-            return Err("La sorgente contiene troppi profili".into());
+            return Err("The source contains too many profiles".into());
         }
     }
     result.imported = result.profiles.len();
     Ok(result)
 }
 
-/// Assegna ID esterni nuovi, senza modificare o sostituire profili esistenti.
-/// Il chiamante deve eseguire il salvataggio atomico attraverso App::save.
+/// Assigns new external IDs and preserves existing profiles.
+/// The caller must save atomically with App::save.
 pub fn merge(config: &Config, preview: &Preview) -> (Config, usize) {
     let mut next = config.clone();
     let mut number = 1_u64;
     let mut added = 0;
     for (_, profile) in &preview.profiles {
-        // Rilanciare lo stesso import non deve creare servizi duplicati.
+        // Skip profiles already present so repeated imports remain idempotent.
         if next.profiles.values().any(|existing| existing == profile) { continue; }
         while next.profiles.contains_key(&format!("external-{number}")) { number += 1; }
         next.profiles.insert(format!("external-{number}"), profile.clone());

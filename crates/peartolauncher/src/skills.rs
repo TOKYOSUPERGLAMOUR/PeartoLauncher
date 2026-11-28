@@ -1,4 +1,4 @@
-//! Gestione delle skill: download HTTPS dei repository ufficiali, pubblicazione transazionale.
+//! Downloads skills from official repositories over HTTPS and installs them transactionally.
 use serde_json::Value;
 use std::{fs, io, os::windows::fs::MetadataExt, path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering}, time::{SystemTime, UNIX_EPOCH}};
@@ -22,7 +22,7 @@ pub fn shared_instructions(root: &Path) -> Result<std::collections::BTreeMap<Str
             let (active,_) = pair(root,AGENTS[0],&dir);
             if !managed(root,&active,skill)? {continue;}
             let file=active.join("SKILL.md");
-            if fs::metadata(&file).map_err(|e|e.to_string())?.len()>256*1024 {return Err(format!("Skill troppo grande: {dir}"));}
+            if fs::metadata(&file).map_err(|e|e.to_string())?.len()>256*1024 {return Err(format!("Skill is too large: {dir}"));}
             result.insert(format!("{}/{}",skill.id,dir),fs::read_to_string(file).map_err(|e|e.to_string())?);
         }
     }
@@ -62,22 +62,22 @@ pub fn state_dir(root: &Path, agent: &str) -> PathBuf { root.join("Apps").join(a
 // Check each ancestor, including the Data root, before reading or writing.
 // Windows junctions and other reparse points are not allowed in managed paths.
 pub(crate) fn checked(root: &Path, path: &Path) -> Result<bool, String> {
-    let relative = path.strip_prefix(root).map_err(|_| "Percorso fuori da Data".to_string())?;
+    let relative = path.strip_prefix(root).map_err(|_| "Path is outside Data".to_string())?;
     let mut current = root.to_owned();
     let parts = std::iter::once(std::path::Component::CurDir).chain(relative.components());
     for part in parts {
         match part {
             std::path::Component::CurDir => {},
             std::path::Component::Normal(name) => current.push(name),
-            _ => return Err("Percorso non valido".into()),
+            _ => return Err("Invalid path".into()),
         }
         match fs::symlink_metadata(&current) {
             Ok(meta) => {
                 if meta.file_attributes() & 0x400 != 0 {
-                    return Err(format!("Collegamento non consentito: {}", current.display()));
+                    return Err(format!("Symlinks and junctions are disallowed: {}", current.display()));
                 }
                 if current != path && !meta.is_dir() {
-                    return Err(format!("Directory non valida: {}", current.display()));
+                    return Err(format!("Invalid directory: {}", current.display()));
                 }
             },
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -94,7 +94,7 @@ fn managed(root: &Path, path: &Path, skill: Skill) -> Result<bool, String> {
     if !path.is_dir() || !checked(root, &marker)? || !marker.is_file()
         || !checked(root, &body)? || !body.is_file()
         || fs::read_to_string(&marker).map_err(|e| e.to_string())?.trim() != skill.marker {
-        return Err(format!("Copia non gestita o incompleta: {}", path.display()));
+        return Err(format!("Unmanaged or incomplete copy: {}", path.display()));
     }
     Ok(true)
 }
@@ -110,12 +110,12 @@ struct ConfigEdit { path: PathBuf, before: Vec<u8>, after: Vec<u8> }
 fn atomic_edit(root: &Path, dirs: &[String]) -> Result<Option<ConfigEdit>, String> {
     let path = state_dir(root, "atomic-agent").join("config.json");
     if !checked(root, &path)? { return Ok(None); }
-    if !path.is_file() { return Err("config.json di Atomic Agent non è un file".into()); }
+    if !path.is_file() { return Err("Atomic Agent config.json is not a file".into()); }
     let before = fs::read(&path).map_err(|e| e.to_string())?;
     let data = before.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&before);
-    let mut config: Value = serde_json::from_slice(data).map_err(|e| format!("Configurazione Atomic Agent non valida: {e}"))?;
+    let mut config: Value = serde_json::from_slice(data).map_err(|e| format!("Invalid Atomic Agent configuration: {e}"))?;
     let Some(disabled) = config.get_mut("skills").and_then(|v| v.get_mut("disabled")) else { return Ok(None); };
-    let disabled = disabled.as_array_mut().ok_or("skills.disabled di Atomic Agent non è una lista")?;
+    let disabled = disabled.as_array_mut().ok_or("Atomic Agent skills.disabled must be a list")?;
     let old = disabled.len();
     disabled.retain(|v| !v.as_str().is_some_and(|name| dirs.iter().any(|dir| dir.as_str() == name)));
     if old == disabled.len() { return Ok(None); }
@@ -128,8 +128,8 @@ fn atomic_edit(root: &Path, dirs: &[String]) -> Result<Option<ConfigEdit>, Strin
 pub enum Status { Absent, Enabled, Disabled, Partial, Conflict }
 impl Status {
     pub fn label(self) -> &'static str {
-        match self { Self::Absent => "Assente", Self::Enabled => "Attiva", Self::Disabled => "Disattiva",
-            Self::Partial => "Parziale", Self::Conflict => "Conflitto" }
+        match self { Self::Absent => "Missing", Self::Enabled => "Enabled", Self::Disabled => "Disabled",
+            Self::Partial => "Partial", Self::Conflict => "Conflict" }
     }
 }
 
@@ -170,11 +170,11 @@ fn copy_tree(source: &Path, dest: &Path) -> io::Result<()> {
     for item in fs::read_dir(source)? {
         let item = item?;
         let kind = item.file_type()?;
-        if fs::symlink_metadata(item.path())?.file_attributes() & 0x400 != 0 { return Err(io::Error::other("Collegamento non consentito")); }
+        if fs::symlink_metadata(item.path())?.file_attributes() & 0x400 != 0 { return Err(io::Error::other("Symlinks and junctions are disallowed")); }
         let target = dest.join(item.file_name());
         if kind.is_dir() { copy_tree(&item.path(), &target)?; }
         else if kind.is_file() { fs::copy(item.path(), target)?; }
-        else { return Err(io::Error::other("Tipo di file non consentito")); }
+        else { return Err(io::Error::other("Disallowed file type")); }
     }
     Ok(())
 }
@@ -215,7 +215,7 @@ fn migrate_skill(root: &Path, skill: Skill, old: Status, targets: &[&str]) -> Re
                     let source = if old == Status::Enabled { a } else { b };
                     let (a,b) = pair(root,agent,dir);
                     let dest = if old == Status::Enabled { a } else { b };
-                    if !managed(root,&source,skill)? || checked(root,&dest)? { return Err("Percorso skill modificato".into()); }
+                    if !managed(root,&source,skill)? || checked(root,&dest)? { return Err("Skill path changed".into()); }
                     crate::storage::managed_dir(root,dest.parent().unwrap()).map_err(|e|e.to_string())?;
                     let staged = staged_agent.join(dir);
                     copy_tree(&source,&staged).map_err(|e|e.to_string())?;
@@ -223,7 +223,7 @@ fn migrate_skill(root: &Path, skill: Skill, old: Status, targets: &[&str]) -> Re
                 }
             }
             for (from,to) in plan {
-                if checked(root,&to)? { return Err("Destinazione skill modificata".into()); }
+                if checked(root,&to)? { return Err("Skill destination changed".into()); }
                 fs::rename(&from,&to).map_err(|e|e.to_string())?;
                 done.push((from,to));
             }
@@ -233,7 +233,7 @@ fn migrate_skill(root: &Path, skill: Skill, old: Status, targets: &[&str]) -> Re
             let mut restored = true;
             for (from,to) in done.into_iter().rev() { if fs::rename(to,from).is_err() { restored=false; } }
             if restored { let _=fs::remove_dir_all(&stage); }
-            return Err(if restored { error } else { format!("{error}; ripristino incompleto: {}",stage.display()) });
+            return Err(if restored { error } else { format!("{error}; incomplete rollback: {}",stage.display()) });
         }
         let _=fs::remove_dir_all(&stage);
     Ok(())
@@ -261,7 +261,7 @@ pub fn disable(root: &Path, skill: Skill) -> Result<(), String> {
             let (a,b) = pair(root,agent,&dir);
             let active = managed(root,&a,skill)?;
             let inactive = managed(root,&b,skill)?;
-            if active && inactive { return Err(format!("Due copie gestite di {dir} per {agent}")); }
+            if active && inactive { return Err(format!("Two managed copies of {dir} for {agent}")); }
             if active {
                 crate::storage::managed_dir(root,b.parent().unwrap()).map_err(|e| e.to_string())?;
                 plan.push((a,b));
@@ -271,13 +271,13 @@ pub fn disable(root: &Path, skill: Skill) -> Result<(), String> {
     let mut done: Vec<(PathBuf,PathBuf)> = Vec::new();
     for (a,b) in plan {
         let result = (|| -> Result<(),String> {
-            if !managed(root,&a,skill)? || checked(root,&b)? { return Err("Percorso skill modificato".into()); }
+            if !managed(root,&a,skill)? || checked(root,&b)? { return Err("Skill path changed".into()); }
             fs::rename(&a,&b).map_err(|e|e.to_string())
         })();
         if let Err(e) = result {
             let mut failed = false;
             for (src,dst) in done.into_iter().rev() { if fs::rename(dst,src).is_err() { failed = true; } }
-            return Err(if failed { format!("{e}; ripristino incompleto") } else { e });
+            return Err(if failed { format!("{e}; incomplete rollback") } else { e });
         }
         done.push((a,b));
     }
@@ -298,7 +298,7 @@ pub fn enable(root: &Path, skill: Skill) -> Result<(), String> {
                     crate::storage::managed_dir(root,a.parent().unwrap()).map_err(|e|e.to_string())?;
                     plan.push((b,a));
                 },
-                _ => return Err(format!("Skill incompleta o duplicata: {dir} per {agent}")),
+                _ => return Err(format!("Incomplete or duplicate skill: {dir} for {agent}")),
             }
         }
     }
@@ -319,9 +319,9 @@ pub fn enable(root: &Path, skill: Skill) -> Result<(), String> {
     let mut done: Vec<(PathBuf,PathBuf)> = Vec::new();
     for (from,to) in plan {
         let result = (|| -> Result<(),String> {
-            if !checked(root,&from)? || checked(root,&to)? { return Err("Percorso skill modificato".into()); }
+            if !checked(root,&from)? || checked(root,&to)? { return Err("Skill path changed".into()); }
             if let Some(edit) = &edit {
-                if from == edit.path && fs::read(&from).map_err(|e|e.to_string())? != edit.before { return Err("Configurazione Atomic modificata".into()); }
+                if from == edit.path && fs::read(&from).map_err(|e|e.to_string())? != edit.before { return Err("Atomic configuration changed".into()); }
             }
             fs::rename(&from,&to).map_err(|e|e.to_string())
         })();
@@ -329,7 +329,7 @@ pub fn enable(root: &Path, skill: Skill) -> Result<(), String> {
             let mut failed = false;
             for (src,dst) in done.into_iter().rev() { if fs::rename(dst,src).is_err() { failed = true; } }
             if !failed { if let Some(path) = &stage { let _=fs::remove_dir_all(path); } }
-            return Err(if failed { format!("{e}; ripristino incompleto") } else { e });
+            return Err(if failed { format!("{e}; incomplete rollback") } else { e });
         }
         done.push((from,to));
     }
@@ -352,10 +352,10 @@ fn expected_dirs(root: &Path, skill: Skill) -> Result<Vec<String>, String> {
     let data = fs::read(&path).map_err(|e| e.to_string())?;
     let manifest: OnlineManifest = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
     if manifest.dirs.is_empty() || manifest.dirs.len() > 200 || manifest.dirs.iter().any(|n| !valid_dir(n)) {
-        return Err("Manifest skill non valido".into());
+        return Err("Invalid skill manifest".into());
     }
     let mut unique = std::collections::HashSet::new();
-    if manifest.dirs.iter().any(|n| !unique.insert(n.to_ascii_lowercase())) { return Err("Manifest skill duplicato".into()); }
+    if manifest.dirs.iter().any(|n| !unique.insert(n.to_ascii_lowercase())) { return Err("Duplicate skill manifest".into()); }
     Ok(manifest.dirs)
 }
 
@@ -365,7 +365,7 @@ fn upstream(skill: Skill) -> Result<&'static str, String> {
         "browser-use" => Ok("browser-use/browser-use"),
         "superpowers" => Ok("obra/superpowers"),
         "security-audit-revisione-statica" => Ok("cloudflare/security-audit-skill"),
-        _ => Err("Fonte skill sconosciuta".into()),
+        _ => Err("Unknown skill source".into()),
     }
 }
 
@@ -386,43 +386,43 @@ fn skill_member(skill: Skill, name: &str) -> Option<(String, String)> {
 
 fn extract_online(skill: Skill, archive: &Path, dest: &Path, cancel: &AtomicBool) -> Result<Vec<String>, String> {
     let mut zip = zip::ZipArchive::new(fs::File::open(archive).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    if zip.len() > 100_000 { return Err("Archivio skill troppo grande".into()); }
+    if zip.len() > 100_000 { return Err("Skill archive is too large".into()); }
     let mut dirs = std::collections::BTreeSet::new();
     let mut total = 0u64;
     for i in 0..zip.len() {
-        if cancel.load(Ordering::Relaxed) { return Err("Operazione annullata".into()); }
+        if cancel.load(Ordering::Relaxed) { return Err("Operation canceled".into()); }
         let mut item = zip.by_index(i).map_err(|e| e.to_string())?;
         let name = item.name().map_err(|e| e.to_string())?.to_owned();
         let Some((dir, rel)) = skill_member(skill, &name) else { continue; };
-        if item.is_symlink() { return Err(format!("Collegamento non consentito: {name}")); }
+        if item.is_symlink() { return Err(format!("Symlinks and junctions are disallowed: {name}")); }
         if item.is_dir() { continue; }
-        if !valid_dir(&dir) { return Err("Nome skill non valido".into()); }
-        let path = peartolauncher::safe_relative(&rel).ok_or("Percorso skill non valido")?;
-        if rel == MARKER { return Err("Marker riservato nell'archivio".into()); }
-        total = total.checked_add(item.size()).ok_or("Dimensione skill non valida")?;
-        if total > 128 * 1024 * 1024 { return Err("Skill espanse oltre 128 MiB".into()); }
+        if !valid_dir(&dir) { return Err("Invalid skill name".into()); }
+        let path = peartolauncher::safe_relative(&rel).ok_or("Invalid skill path")?;
+        if rel == MARKER { return Err("Reserved marker in the archive".into()); }
+        total = total.checked_add(item.size()).ok_or("Invalid skill size")?;
+        if total > 128 * 1024 * 1024 { return Err("Extracted skills exceed 128 MiB".into()); }
         let target = dest.join(&dir).join(path);
-        fs::create_dir_all(target.parent().ok_or("Percorso skill non valido")?).map_err(|e| e.to_string())?;
+        fs::create_dir_all(target.parent().ok_or("Invalid skill path")?).map_err(|e| e.to_string())?;
         let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&target).map_err(|e| e.to_string())?;
         let size = item.size();
         let copied = io::copy(&mut std::io::Read::take(&mut item, size + 1), &mut out).map_err(|e| e.to_string())?;
-        if copied != size { return Err("File skill incompleto".into()); }
+        if copied != size { return Err("Incomplete skill file".into()); }
         dirs.insert(dir);
     }
-    if dirs.is_empty() || dirs.len() > 200 { return Err("Nessuna skill valida trovata nella fonte".into()); }
+    if dirs.is_empty() || dirs.len() > 200 { return Err("No valid skills found at the source".into()); }
     let mut valid = Vec::new();
     for dir in dirs {
         let path = dest.join(&dir);
         if !path.join("SKILL.md").is_file() {
             if skill.id == "superpowers" { fs::remove_dir_all(&path).map_err(|e| e.to_string())?; continue; }
-            return Err(format!("SKILL.md assente: {dir}"));
+            return Err(format!("Missing SKILL.md: {dir}"));
         }
         fs::write(path.join(MARKER), format!("{}\n", skill.marker)).map_err(|e| e.to_string())?;
         valid.push(dir);
     }
-    if valid.is_empty() { return Err("Nessun SKILL.md trovato".into()); }
+    if valid.is_empty() { return Err("No SKILL.md found".into()); }
     let mut names = std::collections::HashSet::new();
-    if valid.iter().any(|name| !names.insert(name.to_ascii_lowercase())) { return Err("Nomi skill duplicati".into()); }
+    if valid.iter().any(|name| !names.insert(name.to_ascii_lowercase())) { return Err("Duplicate skill names".into()); }
     Ok(valid)
 }
 
@@ -439,32 +439,32 @@ fn online_install(root: &Path, skill: Skill, cancel: &std::sync::Arc<AtomicBool>
     let backup = root.join("Backups/Skills").join(format!("{}-{stamp}", skill.id));
     let mut preserve = false;
     let result = (|| -> Result<(), String> {
-        let _ = crate::installer::append_install_log(root, skill.id, &format!("Fonte ufficiale: {source}"));
+        let _ = crate::installer::append_install_log(root, skill.id, &format!("Official source: {source}"));
         let client = reqwest::blocking::Client::builder().user_agent(concat!("PeartoLauncher/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(60))
             .redirect(reqwest::redirect::Policy::custom(|a| {
                 if a.url().scheme() == "https" && matches!(a.url().host_str(), Some("api.github.com" | "codeload.github.com" | "github.com")) && a.previous().len() < 5 { a.follow() }
-                else { a.error("Redirect skill non valido") }
+                else { a.error("Invalid skill download redirect") }
             })).build().map_err(|e| e.to_string())?;
         let mut response = client.get(source.as_str()).send().and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
         let length = response.content_length();
         let limit = 128u64 * 1024 * 1024;
-        if length.is_some_and(|n| n > limit) { return Err("Archivio online oltre 128 MiB".into()); }
+        if length.is_some_and(|n| n > limit) { return Err("Online archive exceeds 128 MiB".into()); }
         let archive = stage.join("upstream.zip");
         let mut file = fs::File::create(&archive).map_err(|e| e.to_string())?;
         let mut buffer = [0u8; 65536]; let mut bytes = 0u64;
         let _ = tx.send(Event::Phase("Download"));
         loop {
-            if cancel.load(Ordering::Relaxed) { return Err("Operazione annullata".into()); }
+            if cancel.load(Ordering::Relaxed) { return Err("Operation canceled".into()); }
             let n = response.read(&mut buffer).map_err(|e| e.to_string())?;
             if n == 0 { break; }
             bytes += n as u64;
-            if bytes > limit { return Err("Archivio online oltre 128 MiB".into()); }
+            if bytes > limit { return Err("Online archive exceeds 128 MiB".into()); }
             file.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
             let _ = tx.send(Event::Progress(bytes, length));
         }
         drop(file);
-        if bytes == 0 || length.is_some_and(|n| n != bytes) { return Err("Archivio skill incompleto".into()); }
+        if bytes == 0 || length.is_some_and(|n| n != bytes) { return Err("Incomplete skill archive".into()); }
         let _ = tx.send(Event::Phase("Verifica"));
         let bundle = stage.join("bundle"); fs::create_dir(&bundle).map_err(|e| e.to_string())?;
         let dirs = extract_online(skill, &archive, &bundle, cancel)?;
@@ -486,7 +486,7 @@ fn publish_online(root: &Path, skill: Skill, stage: &Path, bundle: &Path, backup
         let pending = stage.join("manifest.json");
         fs::write(&pending, serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         let dest_manifest = manifest_path(root, skill);
-        crate::storage::managed_dir(root, dest_manifest.parent().ok_or("Manifest non valido")?).map_err(|e| e.to_string())?;
+        crate::storage::managed_dir(root, dest_manifest.parent().ok_or("Invalid manifest")?).map_err(|e| e.to_string())?;
         let mut moves: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut was_active = false;
         // Preflight all active and disabled copies before changing anything.
@@ -495,7 +495,7 @@ fn publish_online(root: &Path, skill: Skill, stage: &Path, bundle: &Path, backup
                 let (a,b) = pair(root, agent, dir);
                 let active = managed(root, &a, skill)?;
                 let inactive = managed(root, &b, skill)?;
-                if active && inactive { return Err(format!("Due copie gestite di {dir} per {agent}")); }
+                if active && inactive { return Err(format!("Two managed copies of {dir} for {agent}")); }
                 was_active |= active;
                 for (present, old, kind) in [(active,a,"active"),(inactive,b,"disabled")] {
                     if present {
@@ -521,7 +521,7 @@ fn publish_online(root: &Path, skill: Skill, stage: &Path, bundle: &Path, backup
             }
         }
         if let Some(edit) = &edit {
-            if fs::read(&edit.path).map_err(|e| e.to_string())? != edit.before { return Err("Configurazione Atomic modificata".into()); }
+            if fs::read(&edit.path).map_err(|e| e.to_string())? != edit.before { return Err("Atomic configuration changed".into()); }
             let config = stage.join("atomic-new.json"); fs::write(&config,&edit.after).map_err(|e| e.to_string())?;
             moves.push((edit.path.clone(), stage.join("atomic-old.json")));
             moves.push((config,edit.path.clone()));
@@ -531,24 +531,24 @@ fn publish_online(root: &Path, skill: Skill, stage: &Path, bundle: &Path, backup
             moves.push((dest_manifest.clone(),backup.join("manifest.json")));
         }
         moves.push((pending,dest_manifest));
-        if cancel.load(Ordering::Relaxed) { return Err("Operazione annullata".into()); }
-        let _ = tx.send(Event::Phase("Installazione skill"));
+        if cancel.load(Ordering::Relaxed) { return Err("Operation canceled".into()); }
+        let _ = tx.send(Event::Phase("Installing skill"));
         let mut completed: Vec<(PathBuf,PathBuf)> = Vec::new();
         for (from,to) in moves {
             let moved = (|| -> Result<(),String> {
-                if cancel.load(Ordering::Relaxed) { return Err("Operazione annullata".into()); }
-                if !checked(root,&from)? || checked(root,&to)? { return Err(format!("Percorso modificato: {}",to.display())); }
+                if cancel.load(Ordering::Relaxed) { return Err("Operation canceled".into()); }
+                if !checked(root,&from)? || checked(root,&to)? { return Err(format!("Path changed: {}",to.display())); }
                 fs::rename(&from,&to).map_err(|e| e.to_string())
             })();
             if let Err(error) = moved {
                 for (src,dst) in completed.into_iter().rev() {
                     if fs::rename(&dst,&src).is_err() { *preserve = true; }
                 }
-                return Err(if *preserve { format!("{error}; ripristino incompleto, controllare {} e {}",stage.display(),backup.display()) } else { error });
+                return Err(if *preserve { format!("{error}; incomplete rollback. Check {} and {}.",stage.display(),backup.display()) } else { error });
             }
             completed.push((from,to));
         }
-        let _ = crate::installer::append_install_log(root, skill.id, &format!("Skill installate: {} · SHA-256 archivio: {}", dirs.join(", "),manifest.archive_sha256));
+        let _ = crate::installer::append_install_log(root, skill.id, &format!("Installed skills: {} · archive SHA-256: {}", dirs.join(", "),manifest.archive_sha256));
         Ok(())
  }
 
@@ -561,7 +561,7 @@ pub fn start_online(root: PathBuf, skill: Skill, cancel: std::sync::Arc<AtomicBo
             }
             online_install(&root,skill,&cancel,&tx)
         })();
-        let _ = crate::installer::append_install_log(&root,skill.id,&match &result { Ok(()) => "Aggiornamento skill completato".into(), Err(e) => format!("Errore: {e}") });
+        let _ = crate::installer::append_install_log(&root,skill.id,&match &result { Ok(()) => "Skill update complete".into(), Err(e) => format!("Error: {e}") });
         let _ = tx.send(crate::storage::Event::Done(result.map(|()| None)));
     });
     rx

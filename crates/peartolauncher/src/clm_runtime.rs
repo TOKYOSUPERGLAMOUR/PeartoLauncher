@@ -23,10 +23,10 @@ impl Job {
 }
 
 fn inside_file(base: &Path, relative: &Path) -> Result<PathBuf> {
-    if !relative.components().all(|c| matches!(c, Component::Normal(_))) { return Err("Percorso CLM non relativo".into()); }
+    if !relative.components().all(|c| matches!(c, Component::Normal(_))) { return Err("CLM path must be relative".into()); }
     let base = fs::canonicalize(base)?;
     let path = fs::canonicalize(base.join(relative))?;
-    if !path.starts_with(&base) || !path.is_file() { return Err("File CLM fuori dalla directory gestita".into()); }
+    if !path.starts_with(&base) || !path.is_file() { return Err("CLM file is outside the managed directory".into()); }
     Ok(path)
 }
 fn encoder_args(port: u16) -> Vec<String> {
@@ -74,19 +74,19 @@ fn valid_probe(value: &Value) -> bool {
     true
 }
 fn ensure_running(child: &mut Child, name: &str) -> Result<()> {
-    if let Some(status) = child.try_wait()? { return Err(format!("{name} terminato: {status}").into()); }
+    if let Some(status) = child.try_wait()? { return Err(format!("{name} exited with {status}").into()); }
     Ok(())
 }
 fn run() -> Result<()> {
     let exe = fs::canonicalize(std::env::current_exe()?)?;
-    let version = exe.parent().ok_or("Versione CLM mancante")?;
-    let root = version.ancestors().nth(4).ok_or("Data CLM mancante")?;
+    let version = exe.parent().ok_or("Missing CLM version")?;
+    let root = version.ancestors().nth(4).ok_or("Missing CLM Data directory")?;
     if version.file_name().and_then(|s| s.to_str()) != Some(REVISION) || version.parent() != Some(root.join("Apps/clm/Versions").as_path()) {
-        return Err("Avviare CLM dalla versione gestita nel Catalogo".into());
+        return Err("Launch the managed version of CLM from the Catalog".into());
     }
     let python = inside_file(version, Path::new(fs::read_to_string(version.join("clm-python.txt"))?.trim()))?;
     let encoder = inside_file(version, Path::new(fs::read_to_string(version.join("clm-encoder.txt"))?.trim()))?;
-    if !python.file_name().is_some_and(|v| v.eq_ignore_ascii_case("python.exe")) || !encoder.file_name().is_some_and(|v| v.eq_ignore_ascii_case("llama-server.exe")) { return Err("Runtime CLM non valido".into()); }
+    if !python.file_name().is_some_and(|v| v.eq_ignore_ascii_case("python.exe")) || !encoder.file_name().is_some_and(|v| v.eq_ignore_ascii_case("llama-server.exe")) { return Err("Invalid CLM runtime".into()); }
     let model = inside_file(&root.join("Models"), Path::new(MODEL_RELATIVE))?;
     // Check the public CLM port before starting the expensive encoder; reserve a free private port.
     let clm_port = TcpListener::bind(("127.0.0.1", 8700))?;
@@ -95,7 +95,7 @@ fn run() -> Result<()> {
     drop(listener);
     let job = Job(crate::workspace::new_job()?);
     let mut command = Command::new(&encoder);
-    command.current_dir(encoder.parent().ok_or("Runtime encoder mancante")?)
+    command.current_dir(encoder.parent().ok_or("Missing encoder runtime")?)
         .env("PATH", crate::workspace::private_path([encoder.parent().unwrap().to_owned()])?)
         .args(encoder_args(port)).arg("--model").arg(&model);
     // Inherited llama.cpp environment must not override model, interface or expose tools.
@@ -108,18 +108,18 @@ fn run() -> Result<()> {
     let client = reqwest::blocking::Client::builder().no_proxy().connect_timeout(Duration::from_secs(2)).timeout(Duration::from_secs(5)).redirect(reqwest::redirect::Policy::none()).build()?;
     let deadline = Instant::now() + Duration::from_secs(180);
     loop {
-        ensure_running(&mut child, "Encoder CLM")?;
+        ensure_running(&mut child, "CLM encoder")?;
         if client.get(format!("{base}/health")).send().is_ok_and(|r| r.status().is_success()) { break; }
-        if Instant::now() >= deadline { return Err("Timeout avvio encoder CLM".into()); }
+        if Instant::now() >= deadline { return Err("Timed out starting the CLM encoder".into()); }
         thread::sleep(Duration::from_millis(500));
     }
     // Validate the actual embedding contract before exposing the CLM service.
     let probe = reqwest::blocking::Client::builder().no_proxy().timeout(Duration::from_secs(120)).redirect(reqwest::redirect::Policy::none()).build()?;
     let result = probe.post(format!("{base}/v1/embeddings")).header("Content-Type", "application/json")
         .body(json!({"model":"qwen3-8b","input":["hello","world"],"encoding_format":"base64","truncate_prompt_tokens":2048}).to_string()).send()?.error_for_status()?.text()?;
-    if !valid_probe(&serde_json::from_str(&result)?) { return Err("Encoder CLM: attesi due vettori L2 di 4096 dimensioni".into()); }
-    ensure_running(&mut child, "Encoder CLM")?;
-    println!("Encoder CLM pronto: Qwen3-8B BF16, last-token pooling.");
+    if !valid_probe(&serde_json::from_str(&result)?) { return Err("CLM encoder: expected two 4096-dimensional L2 vectors".into()); }
+    ensure_running(&mut child, "CLM encoder")?;
+    println!("CLM encoder ready: Qwen3-8B BF16, last-token pooling.");
     drop(clm_port);
     let mut no_proxy = std::env::var("NO_PROXY").unwrap_or_default();
     if !no_proxy.is_empty() { no_proxy.push(','); }
@@ -128,8 +128,8 @@ fn run() -> Result<()> {
         .args(["-u", "-m", "clm.server", "--host", "127.0.0.1", "--port", "8700", "--emb-url"])
         .arg(format!("{base}/v1/embeddings")).args(["--emb-model", "qwen3-8b", "--max-tokens", "2048", "--device", "cpu"]))?;
     loop {
-        ensure_running(&mut child, "Encoder CLM")?;
-        ensure_running(&mut server, "Server CLM")?;
+        ensure_running(&mut child, "CLM encoder")?;
+        ensure_running(&mut server, "CLM server")?;
         thread::sleep(Duration::from_millis(300));
     }
 }

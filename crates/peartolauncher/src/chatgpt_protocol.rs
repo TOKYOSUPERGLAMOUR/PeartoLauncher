@@ -3,24 +3,24 @@
 use serde_json::{Value,json};
 use std::{io::BufRead,sync::atomic::{AtomicBool,Ordering}};
 const TOOL_NS:&str="agent_tools";
-fn text(v:&Value)->Result<&str,String>{v.as_str().ok_or("Testo non valido".into())}
+fn text(v:&Value)->Result<&str,String>{v.as_str().ok_or("Invalid text".into())}
 fn content(v:&Value,assistant:bool)->Result<Vec<Value>,String>{
     let kind=if assistant{"output_text"}else{"input_text"};
     if let Some(s)=v.as_str(){return Ok(vec![json!({"type":kind,"text":s})]);}
     if v.is_null(){return Ok(vec![]);}
-    let mut result=Vec::new();for p in v.as_array().ok_or("Contenuto non supportato")?{match p["type"].as_str(){
+    let mut result=Vec::new();for p in v.as_array().ok_or("Unsupported content")?{match p["type"].as_str(){
         Some("text")=>result.push(json!({"type":kind,"text":text(&p["text"])?})),
-        Some("image_url") if !assistant=>{let url=text(&p["image_url"]["url"])?;if !url.starts_with("data:image/") && !url.starts_with("https://"){return Err("Immagine non supportata".into());}result.push(json!({"type":"input_image","image_url":url,"detail":p["image_url"]["detail"].as_str().unwrap_or("auto")}));},
-        _=>return Err("Tipo di contenuto non supportato da ChatGPT".into())
+        Some("image_url") if !assistant=>{let url=text(&p["image_url"]["url"])?;if !url.starts_with("data:image/") && !url.starts_with("https://"){return Err("Unsupported image".into());}result.push(json!({"type":"input_image","image_url":url,"detail":p["image_url"]["detail"].as_str().unwrap_or("auto")}));},
+        _=>return Err("ChatGPT does not support this content type".into())
     }}Ok(result)
 }
-fn function_name(v:&Value)->Result<&str,String>{let name=text(v)?;if name.is_empty()||name.len()>128||!name.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')){return Err("Nome funzione non valido".into());}Ok(name)}
+fn function_name(v:&Value)->Result<&str,String>{let name=text(v)?;if name.is_empty()||name.len()>128||!name.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'_'|'-'|'.')){return Err("Invalid function name".into());}Ok(name)}
 pub fn request(v:&Value)->Result<Value,String>{
-    if v["n"].as_u64().is_some_and(|n|n!=1){return Err("È supportata una sola risposta".into());}
+    if v["n"].as_u64().is_some_and(|n|n!=1){return Err("Only one response is supported".into());}
     let forced_tool = v.get("tool_choice").filter(|choice| choice.is_object())
         .map(|choice| function_name(&choice["function"]["name"])).transpose()?;
     let model=text(&v["model"])?;let mut input=Vec::new();
-    for m in v["messages"].as_array().ok_or("messages non valido")?{
+    for m in v["messages"].as_array().ok_or("Invalid messages")?{
         match m["role"].as_str(){
             Some("tool")=>{let output=if let Some(s)=m["content"].as_str(){s.to_owned()}else{m["content"].to_string()};input.push(json!({"type":"function_call_output","call_id":text(&m["tool_call_id"])? ,"output":output}));},
             Some(role @ ("system"|"developer"|"user"|"assistant"))=>{
@@ -31,19 +31,19 @@ pub fn request(v:&Value)->Result<Value,String>{
                     else{input.push(json!({"role":role,"content":c}));}
                 }
                 if role=="assistant"{if let Some(calls)=m["tool_calls"].as_array(){for t in calls{
-                    if t["type"]!="function"{return Err("Tipo di tool non supportato".into());}
+                    if t["type"]!="function"{return Err("Unsupported tool type".into());}
                     let name = function_name(&t["function"]["name"])?;
                     let mut call = json!({"type":"function_call","call_id":text(&t["id"])?,"name":name,"arguments":text(&t["function"]["arguments"])?});
                     if forced_tool != Some(name) { call["namespace"] = json!(TOOL_NS); }
                     input.push(call);
                 }}}
-            }, _=>return Err("Ruolo messaggio non supportato".into())
+            }, _=>return Err("Unsupported message role".into())
         }
     }
-    if input.is_empty(){return Err("Nessun messaggio".into());}
+    if input.is_empty(){return Err("No messages".into());}
     let mut out=json!({"model":model,"input":input,"stream":true,"store":false});
     if let Some(tools)=v["tools"].as_array(){let mut defs=Vec::new();for tool in tools{
-        if tool["type"]!="function"{return Err("Sono supportate solo funzioni locali".into());}
+        if tool["type"]!="function"{return Err("Only local functions are supported".into());}
         let f=&tool["function"];let name=function_name(&f["name"])?;let parameters=f.get("parameters").cloned().unwrap_or_else(||json!({"type":"object","properties":{}}));
         defs.push(json!({"type":"function","name":name,"description":f["description"].as_str().unwrap_or(""),"parameters":parameters,"strict":f["strict"].as_bool().unwrap_or(false)}));
     }if !defs.is_empty(){
@@ -52,7 +52,7 @@ pub fn request(v:&Value)->Result<Value,String>{
             // A named Responses tool choice only accepts type and name. Keep
             // that function at the top level, with other definitions grouped.
             let index = defs.iter().position(|tool| tool["name"] == name)
-                .ok_or("Funzione selezionata assente dagli strumenti disponibili")?;
+                .ok_or("The selected function is missing from the available tools")?;
             upstream_tools.push(defs.remove(index));
             out["tool_choice"] = json!({"type":"function","name":name});
         } else if let Some(choice) = v["tool_choice"].as_str().filter(|choice| matches!(*choice,"auto"|"none"|"required")) {
@@ -64,7 +64,7 @@ pub fn request(v:&Value)->Result<Value,String>{
         out["tools"] = json!(upstream_tools);
         if let Some(p)=v["parallel_tool_calls"].as_bool(){out["parallel_tool_calls"]=json!(p);}
     }}
-    match v["response_format"]["type"].as_str(){Some("json_object")=>out["text"]=json!({"format":{"type":"json_object"}}),Some("json_schema")=>{let mut format=v["response_format"]["json_schema"].clone();if !format.is_object(){return Err("JSON schema non valido".into());}format["type"]=json!("json_schema");out["text"]=json!({"format":format});},_=>{}}
+    match v["response_format"]["type"].as_str(){Some("json_object")=>out["text"]=json!({"format":{"type":"json_object"}}),Some("json_schema")=>{let mut format=v["response_format"]["json_schema"].clone();if !format.is_object(){return Err("Invalid JSON schema".into());}format["type"]=json!("json_schema");out["text"]=json!({"format":format});},_=>{}}
     if let Some(effort)=v["reasoning_effort"].as_str().filter(|s|matches!(*s,"none"|"minimal"|"low"|"medium"|"high"|"xhigh")){out["reasoning"]=json!({"effort":effort});}
     Ok(out)
 }
@@ -89,10 +89,10 @@ fn named_function_choice_uses_a_top_level_definition() {
 }
 fn from_response(v:&Value,model:&str)->Result<Value,String>{
     let mut body=String::new();let mut calls=Vec::new();let mut refusal=String::new();
-    for item in v["output"].as_array().ok_or("Risposta senza output")?{match item["type"].as_str(){
+    for item in v["output"].as_array().ok_or("Response has no output")?{match item["type"].as_str(){
         Some("message")=>{for p in item["content"].as_array().into_iter().flatten(){match p["type"].as_str(){Some("output_text")=>body.push_str(p["text"].as_str().unwrap_or("")),Some("refusal")=>refusal.push_str(p["refusal"].as_str().unwrap_or("")),_=>{}}}},
         Some("function_call")=>{let name=text(&item["name"])?;let name=name.strip_prefix("agent_tools.").unwrap_or(name);calls.push(json!({"id":text(&item["call_id"])? ,"type":"function","function":{"name":name,"arguments":text(&item["arguments"])?}}));},
-        Some("reasoning")=>{},_=>return Err("Output Responses non supportato dall'agente".into())
+        Some("reasoning")=>{},_=>return Err("The agent does not support this Responses API output".into())
     }}
     let finish=if calls.is_empty(){"stop"}else{"tool_calls"};let mut message=json!({"role":"assistant","content":if body.is_empty()&&!calls.is_empty(){Value::Null}else{json!(body)}});
     if !calls.is_empty(){message["tool_calls"]=json!(calls);}if !refusal.is_empty(){message["refusal"]=json!(refusal);if body.is_empty()&&calls.is_empty(){message["content"]=json!(refusal);}}
@@ -104,15 +104,15 @@ fn safe_code(v:&Value)->String{v.as_str().filter(|s|s.len()<120&&s.chars().all(|
 // output as a successful completion if quota or transport fails mid-stream.
 pub fn complete(mut reader:impl BufRead,model:&str,stop:&AtomicBool)->Result<Value,String>{
     let mut line=String::new();let mut data=String::new();let mut total=0usize;loop{
-        if stop.load(Ordering::Acquire){return Err("Sessione ChatGPT terminata".into());}
-        line.clear();let n=reader.read_line(&mut line).map_err(|_|"Stream ChatGPT interrotto")?;if n==0{return Err("Stream terminato senza response.completed".into());}
-        total=total.saturating_add(n);if total>64*1024*1024{return Err("Risposta ChatGPT troppo grande".into());}
+        if stop.load(Ordering::Acquire){return Err("ChatGPT session ended".into());}
+        line.clear();let n=reader.read_line(&mut line).map_err(|_|"ChatGPT stream interrupted")?;if n==0{return Err("Stream ended without response.completed".into());}
+        total=total.saturating_add(n);if total>64*1024*1024{return Err("ChatGPT response is too large".into());}
         let line=line.trim_end_matches(['\r','\n']);if let Some(s)=line.strip_prefix("data:"){if !data.is_empty(){data.push('\n');}data.push_str(s.trim_start());continue;}if !line.is_empty()||data.is_empty(){continue;}
-        if data=="[DONE]"{return Err("Stream terminato senza response.completed".into());}
-        let e:Value=serde_json::from_str(&data).map_err(|_|"Evento Responses non valido")?;data.clear();match e["type"].as_str(){
+        if data=="[DONE]"{return Err("Stream ended without response.completed".into());}
+        let e:Value=serde_json::from_str(&data).map_err(|_|"Invalid Responses API event")?;data.clear();match e["type"].as_str(){
             Some("response.completed")=>return from_response(&e["response"],model),
             Some("response.failed")=>return Err(format!("ChatGPT: {}",safe_code(&e["response"]["error"]["code"]))),
-            Some("response.incomplete")=>return Err(format!("Risposta incompleta: {}",safe_code(&e["response"]["incomplete_details"]["reason"]))),
+            Some("response.incomplete")=>return Err(format!("Incomplete response: {}",safe_code(&e["response"]["incomplete_details"]["reason"]))),
             Some("error")=>return Err(format!("ChatGPT: {}",safe_code(&e["code"]))),_=>{}
         }
     }
