@@ -1,17 +1,21 @@
 # Security policy
 
-## Reporting a vulnerability
-
-Do not publish secrets, credentials, exploit details or private workspace content in a public issue. Use GitHub private vulnerability reporting when enabled by the maintainer (Security → Report a vulnerability). If it is unavailable, ask the maintainer for a private reporting channel without including sensitive details in the request.
-
-Include the version, Windows version, affected component, minimal reproduction and redacted logs. There is no guaranteed response-time commitment at this stage.
-
-## Scope
-
-This project installs and launches third-party software, manages local processes and can connect to external AI services. Report issues involving download integrity, archive extraction, local service authentication, OAuth, permission handling, process isolation and data exposure. Upstream vulnerabilities should also be reported to their respective maintainers.
-
-Keep local endpoints bound to loopback, do not expose them to untrusted networks, and do not share `Data`. Use a dedicated test environment for security testing. Only use authorized accounts and applications.
-
 ## Supported versions
 
-No public stable release has been approved yet. During preview development, security fixes will be evaluated against the current source tree. This policy does not claim that the launcher or its dependencies have undergone a comprehensive security audit.
+PeartoLauncher is currently an alpha project. Reports concerning the most recent published alpha are welcome. Older builds may not receive fixes. No response time, maintenance schedule or security update commitment is guaranteed.
+
+## Reporting a vulnerability
+
+Use GitHub's private vulnerability reporting feature when enabled: [Report a vulnerability](https://github.com/TOKYOSUPERGLAMOUR/PeartoLauncher/security/advisories/new).
+
+Include the affected version, Windows version, impact, and minimal reproduction steps. Redact personal information and secrets. Do not post working exploits, credentials or sensitive logs in public issues. If private reporting is unavailable, request a private reporting channel through a non-sensitive issue without disclosing vulnerability details.
+
+## Safe use
+
+- Obtain builds from the official repository and compare archive hashes with the release checksum.
+- Keep your operating system and managed software updated.
+- Review the source, permissions and terms of third-party apps, models, MCP servers and skills before enabling them. Inclusion in the catalog is not a security endorsement.
+- Keep local account data, bridge keys and the `Data/` folder private. Do not expose local services to untrusted networks.
+- Back up work before testing an alpha build. The launcher does not provide a general-purpose sandbox for third-party code.
+
+For ordinary bugs and compatibility problems see [SUPPORT.md](SUPPORT.md).
